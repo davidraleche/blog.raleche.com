@@ -12,7 +12,7 @@ import { extractQuotes, isPersonName } from "./quote-extract";
 
 type Story = { title: string; slug: string; dek: string; coverImage: string | null; readMinutes: number };
 type QuizTeaser = Story & { question: string; options: string[] };
-export type WeeklyContent = { quizzes: QuizTeaser[]; latest: Story[]; mostRead: (Story & { reads: number })[]; guests?: string[] };
+export type WeeklyContent = { quizzes: QuizTeaser[]; latest: Story[]; mostRead: (Story & { reads: number })[]; guests?: string[]; /** Editor's note written by a Langflow flow (lib/langflow.ts), plain text. */ intro?: string };
 
 const storySelect = { id: true, title: true, slug: true, dek: true, coverImage: true, readMinutes: true } as const;
 const published = () => ({ status: "published", publishedAt: { lte: new Date() } });
@@ -63,6 +63,7 @@ function guestSnippet(guests: string[] = []) {
 export function weeklyLabels() {
   return {
     briefing: "The weekly briefing",
+    introHeading: "From the editor",
     wheelHeading: "Spin the wheel",
     wheelTitle: `Win up to ${QUOTE_WHEEL_DAILY_MAX} tokens a day`,
     wheelDek: "Free spins, as many as you like: win tokens or a quote from our speakers. Tokens unlock executive summaries.",
@@ -143,7 +144,16 @@ ${s.coverImage ? `<td style="vertical-align:top;width:112px;padding-left:12px">$
   const books = opts.books ? `${heading(num("books"), L.booksHeading)}
 <tr><td>${opts.books}</td></tr>` : "";
 
-  const body = `<!--sec:latest-->${latest}
+  // Editor's note from the Langflow flow, when there is one: above the numbered sections.
+  const intro = content.intro?.trim()
+    ? `<tr><td style="padding:24px 0 4px"><div style="background:#fff8ec;border-left:5px solid #f5a623;padding:16px 18px">
+<div style="font-family:${SANS};font-size:12px;font-weight:bold;letter-spacing:1px;text-transform:uppercase;color:#d6261c">✍️ ${esc(L.introHeading)}</div>
+${content.intro.trim().split(/\n{2,}/).map((p) => `<p style="margin:8px 0 0;font-size:16px;line-height:1.5;color:#111">${esc(p).replace(/\n/g, "<br>")}</p>`).join("")}
+</div></td></tr>`
+    : "";
+
+  const body = `<!--sec:intro-->${intro}
+<!--sec:latest-->${latest}
 <!--sec:books-->${books}
 <!--sec:quiz-->${quizzes}
 <!--sec:most-read-->${mostRead}

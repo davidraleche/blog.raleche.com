@@ -15,6 +15,7 @@ const ITEMS = [
   ["/admin/books", "Books", "B"],
   ["/admin/memos", "Memos", "M"],
   ["/admin/newsletter", "Newsletter", "F6"],
+  ["/admin/langflow", "Langflow", "L"],
   ["/admin/import", "Import TTS42", "F8"],
   ["/admin/settings", "Settings", "F9"],
 ];
