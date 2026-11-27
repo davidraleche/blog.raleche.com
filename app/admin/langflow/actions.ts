@@ -2,8 +2,8 @@
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth";
-import { loadStoryCandidates, loadWeeklyContent } from "@/lib/weekly-newsletter";
-import { TASKS, briefingInput, getLangflowSettings, listFlows, picksInput, runFlow, saveLangflowSettings, subjectInput, type LangflowTask } from "@/lib/langflow";
+import { loadQuotesContent, loadStoryCandidates, loadWeeklyContent } from "@/lib/weekly-newsletter";
+import { TASKS, briefingInput, quotesNoteInput, quotesSubjectInput, getLangflowSettings, listFlows, picksInput, runFlow, saveLangflowSettings, subjectInput, type LangflowTask } from "@/lib/langflow";
 
 const taskOf = (form: FormData): LangflowTask => {
   const t = String(form.get("task") ?? "");
@@ -32,8 +32,14 @@ export async function runLangflowNow(form: FormData) {
   const name = (await listFlows().catch(() => [])).find((f) => f.id === id)?.name ?? "";
   let msg = "ran";
   try {
-    const content = await loadWeeklyContent(db);
-    const input = task === "picks" ? picksInput(await loadStoryCandidates(db), content.latest.length || 5) : task === "subject" ? subjectInput(content) : briefingInput(content);
+    let input: string;
+    if (task === "quotesNote" || task === "quotesSubject") {
+      const quotes = await loadQuotesContent(db);
+      input = task === "quotesNote" ? quotesNoteInput(quotes) : quotesSubjectInput(quotes);
+    } else {
+      const content = await loadWeeklyContent(db);
+      input = task === "picks" ? picksInput(await loadStoryCandidates(db), content.latest.length || 5) : task === "subject" ? subjectInput(content) : briefingInput(content);
+    }
     await runFlow(db, { id, name }, input, "admin", task);
   } catch {
     msg = "failed";

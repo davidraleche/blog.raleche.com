@@ -7,7 +7,7 @@
 import type { PrismaClient } from "@prisma/client";
 
 /** What a flow is used for in the briefing: the editor's note, the subject line, or which stories lead. */
-export const TASKS = ["note", "subject", "picks"] as const;
+export const TASKS = ["note", "subject", "picks", "quotesNote", "quotesSubject"] as const;
 export type LangflowTask = (typeof TASKS)[number];
 export type TaskSettings = { flowId: string; flowName: string; enabled: boolean };
 export type LangflowSettings = Record<LangflowTask, TaskSettings>;
@@ -29,7 +29,13 @@ export async function getLangflowSettings(db: PrismaClient): Promise<LangflowSet
   const raw = (row ? JSON.parse(row.value) : {}) as Partial<LangflowSettings> & Partial<TaskSettings>;
   // The first version kept one flow (the editor's note) at the top level.
   const legacy = raw.flowId ? { flowId: raw.flowId, flowName: raw.flowName ?? "", enabled: !!raw.enabled } : undefined;
-  return { note: { ...OFF, ...(raw.note ?? legacy) }, subject: { ...OFF, ...raw.subject }, picks: { ...OFF, ...raw.picks } };
+  return {
+    note: { ...OFF, ...(raw.note ?? legacy) },
+    subject: { ...OFF, ...raw.subject },
+    picks: { ...OFF, ...raw.picks },
+    quotesNote: { ...OFF, ...raw.quotesNote },
+    quotesSubject: { ...OFF, ...raw.quotesSubject },
+  };
 }
 export async function saveLangflowSettings(db: PrismaClient, s: LangflowSettings) {
   const value = JSON.stringify(s);
@@ -142,12 +148,35 @@ export function picksInput(candidates: Candidate[], count: number) {
   ].join("\n");
 }
 
+type QuotesFacts = { quotes: { text: string; speaker: string; title: string }[]; quizzes: { title: string }[]; guests?: string[] };
+const quotesLines = (c: QuotesFacts) => [
+  "Quotes in this edition:",
+  ...c.quotes.map((q) => `- "${q.text}" (${q.speaker}, from "${q.title}")`),
+  "",
+  "Quizzes in this edition:",
+  ...c.quizzes.map((q) => `- ${q.title}`),
+];
+export function quotesNoteInput(c: QuotesFacts) {
+  return [
+    "Write a short, warm editor's note (40 to 80 words, plain text, no title, no greeting line, no sign-off) introducing this edition of The IT Raleche's Quotes & Quiz, a newsletter of memorable lines from interviews with tech leaders plus quizzes. Pick up one quote and say in a sentence why it stuck with you, then invite readers to try the quizzes. Use only the facts below.",
+    "",
+    ...quotesLines(c),
+  ].join("\n");
+}
+export function quotesSubjectInput(c: QuotesFacts) {
+  return [
+    "Write the words for the email subject line of this edition of The IT Raleche's Quotes & Quiz. The email subject will read \"The IT Raleche's Quotes & Quiz — <your words> <date>\", so give only your words: 3 to 8 words, at most 60 characters, plain text, no quotes, no emoji, no date, no clickbait. Naming a well-known guest works well. Answer with the words only, on one line. Use only the facts below.",
+    "",
+    ...quotesLines(c),
+  ].join("\n");
+}
+
 /** The words a subject flow answered, cleaned up, or "" when they don't look like a subject. */
 export function cleanSubject(text: string) {
   const line = (text.split("\n").map((l) => l.trim()).find(Boolean) ?? "")
     .replace(/^(subject( line)?|words)\s*:\s*/i, "")
     .replace(/^["'“”‘’]+|["'“”‘’]+$/g, "")
-    .replace(/^The IT Raleche'?s Briefing\s*[—–-]\s*/i, "")
+    .replace(/^The IT Raleche'?s (Briefing|Quotes & Quiz)\s*[—–-]\s*/i, "")
     .trim();
   return line.length >= 3 && line.length <= 70 ? line : "";
 }
@@ -213,5 +242,14 @@ export async function applyBriefingFlows<C extends BriefingFacts & { latest: unk
   const [intro, headline] = await Promise.all([briefingIntro(db, content), briefingHeadline(db, content)]);
   content.intro = intro;
   content.headline = headline;
+  return content;
+}
+
+/** The Quotes & quiz edition's note and subject line from their flows; each is "" when off or failing. */
+export async function applyQuotesFlows<C extends QuotesFacts & { intro?: string; headline?: string }>(db: PrismaClient, content: C) {
+  if (!langflowConfigured()) return content;
+  const [note, subject] = await Promise.all([runTask(db, "quotesNote", quotesNoteInput(content)), runTask(db, "quotesSubject", quotesSubjectInput(content))]);
+  content.intro = note ? note.replace(/\r/g, "").slice(0, 1000) : "";
+  content.headline = subject ? cleanSubject(subject) : "";
   return content;
 }

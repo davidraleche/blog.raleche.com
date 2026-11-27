@@ -22,6 +22,16 @@ const TASK_INFO: Record<LangflowTask, { title: string; short: string; text: stri
     short: "picks",
     text: "The flow gets the 12 newest stories with their reads and answers with the numbers of the 5 that lead the email under \"The latest\", best first. If it is off, fails or answers fewer than 3 valid numbers, the 5 newest stories lead as before.",
   },
+  quotesNote: {
+    title: "Quotes & quiz · editor's note",
+    short: "quotes note",
+    text: "Sunday, Tuesday and Thursday email. The flow gets this edition's quotes and quizzes and writes a short note that opens the email as \"From the editor\", translated for each reader. If it is off or fails, the email goes out without it.",
+  },
+  quotesSubject: {
+    title: "Quotes & quiz · subject line",
+    short: "quotes subject",
+    text: "The flow writes the words in the middle of \"The IT Raleche's Quotes & Quiz — <its words> 11/27/26\". If it is off, fails or answers something too long, the subject names the guests as before.",
+  },
 };
 
 const MSG: Record<string, string> = {
@@ -67,9 +77,9 @@ export default async function LangflowAdmin({ searchParams }: { searchParams: Pr
       </div>
 
       <p className="mb-3 text-sm text-slate-300">
-        Before each Monday, Wednesday and Friday briefing, raleche.com asks the chosen flows for help. Each flow should take a chat input and end with a Chat Output; the instructions come with the input, so one general flow (for example from the &quot;Basic Prompting&quot; template) can do all three. Sending, timing, translation and unsubscribe stay in raleche.com, and anything a flow can&apos;t do in time is left as before. &quot;Try it&quot; runs the selected flow without sending anything; &quot;Send test to me&quot; on the Newsletter page shows the whole email.
+        Before each newsletter (the briefing on Monday, Wednesday and Friday; Quotes &amp; quiz on Sunday, Tuesday and Thursday), raleche.com asks the chosen flows for help. Each flow should take a chat input and end with a Chat Output; the instructions come with the input, so one general flow (for example from the &quot;Basic Prompting&quot; template) can do all three. Sending, timing, translation and unsubscribe stay in raleche.com, and anything a flow can&apos;t do in time is left as before. &quot;Try it&quot; runs the selected flow without sending anything; &quot;Send test to me&quot; on the Newsletter page shows the whole email.
       </p>
-      <div className="mb-4 grid gap-4 lg:grid-cols-3">
+      <div className="mb-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {TASKS.map((task) => {
           const s = settings[task];
           const info = TASK_INFO[task];
@@ -84,7 +94,7 @@ export default async function LangflowAdmin({ searchParams }: { searchParams: Pr
                   {flows.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
                   {s.flowId && !flows.some((f) => f.id === s.flowId) && <option value={s.flowId}>{s.flowName || s.flowId} (not listed)</option>}
                 </select>
-                <label className="flex items-center gap-2 font-mono text-xs text-slate-300"><input type="checkbox" name="enabled" defaultChecked={s.enabled} /> use it in the briefing</label>
+                <label className="flex items-center gap-2 font-mono text-xs text-slate-300"><input type="checkbox" name="enabled" defaultChecked={s.enabled} /> use it in the newsletter</label>
                 <div className="flex gap-2">
                   <button className="term-btn">Save</button>
                   <button formAction={runLangflowNow} className="term-btn-ghost">Try it</button>

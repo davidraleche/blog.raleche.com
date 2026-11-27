@@ -153,13 +153,7 @@ ${s.coverImage ? `<td style="vertical-align:top;width:112px;padding-left:12px">$
   const books = opts.books ? `${heading(num("books"), L.booksHeading)}
 <tr><td>${opts.books}</td></tr>` : "";
 
-  // Editor's note from the Langflow flow, when there is one: above the numbered sections.
-  const intro = content.intro?.trim()
-    ? `<tr><td style="padding:24px 0 4px"><div style="background:#fff8ec;border-left:5px solid #f5a623;padding:16px 18px">
-<div style="font-family:${SANS};font-size:12px;font-weight:bold;letter-spacing:1px;text-transform:uppercase;color:#d6261c">✍️ ${esc(L.introHeading)}</div>
-${content.intro.trim().split(/\n{2,}/).map((p) => `<p style="margin:8px 0 0;font-size:16px;line-height:1.5;color:#111">${esc(p).replace(/\n/g, "<br>")}</p>`).join("")}
-</div></td></tr>`
-    : "";
+  const intro = introBlock(content.intro, L.introHeading);
 
   const body = `<!--sec:intro-->${intro}
 <!--sec:latest-->${latest}
@@ -188,6 +182,15 @@ ${q.options.map((o, i) => `<a href="${story(q, "#quiz")}" style="display:block;b
 </td></tr>`,
   )
   .join("")}`;
+}
+
+/** Editor's note from a Langflow flow, when there is one: above the numbered sections. */
+function introBlock(text: string | undefined, heading: string) {
+  if (!text?.trim()) return "";
+  return `<tr><td style="padding:24px 0 4px"><div style="background:#fff8ec;border-left:5px solid #f5a623;padding:16px 18px">
+<div style="font-family:${SANS};font-size:12px;font-weight:bold;letter-spacing:1px;text-transform:uppercase;color:#d6261c">✍️ ${esc(heading)}</div>
+${text.trim().split(/\n{2,}/).map((p) => `<p style="margin:8px 0 0;font-size:16px;line-height:1.5;color:#111">${esc(p).replace(/\n/g, "<br>")}</p>`).join("")}
+</div></td></tr>`;
 }
 
 /** Logo, date, WhatsApp/LinkedIn strip, the sections, "read more", community box slot and unsubscribe; links tagged. */
@@ -232,7 +235,7 @@ const isLocaleOr = (l: string | undefined) => (isLocale(l) ? l : "en");
 // Tuesday/Thursday edition: quotes from our guests, quizzes, 3 random books, and the WhatsApp/LinkedIn boxes.
 
 type QuoteItem = { text: string; speaker: string; slug: string; title: string; coverImage: string | null };
-export type QuotesContent = { quotes: QuoteItem[]; quizzes: QuizTeaser[]; guests?: string[] };
+export type QuotesContent = { quotes: QuoteItem[]; quizzes: QuizTeaser[]; guests?: string[]; /** From Langflow flows, like the briefing's. */ intro?: string; headline?: string };
 
 const shuffle = <T,>(a: T[]) => [...a].sort(() => Math.random() - 0.5);
 
@@ -261,6 +264,7 @@ export async function loadQuotesContent(db: PrismaClient): Promise<QuotesContent
 export function quotesLabels() {
   return {
     briefing: "Quotes & quiz",
+    introHeading: "From the editor",
     quotesHeading: "What our guests said",
     quotesDek: "Lines from our interviews worth keeping. Tap one to read the full story.",
     readStory: "Read the story",
@@ -304,10 +308,11 @@ ${content.quotes
   const quizzes = quizSection(content.quizzes, num("quiz"), L, story);
   const books = opts.books ? `${heading(num("books"), L.booksHeading)}
 <tr><td>${opts.books}</td></tr>` : "";
-  const body = `<!--sec:quotes-->${quotes}
+  const body = `<!--sec:intro-->${introBlock(content.intro, L.introHeading)}
+<!--sec:quotes-->${quotes}
 <!--sec:quiz-->${quizzes}
 <!--sec:books-->${books}`;
-  return emailShell({ kind: "quotes", body, L, lang, date, url, guests: content.guests, books: opts.books, unsubscribeKey: opts.unsubscribeKey, when: opts.date });
+  return emailShell({ kind: "quotes", body, L, lang, date, url, guests: content.guests, headline: content.headline, books: opts.books, unsubscribeKey: opts.unsubscribeKey, when: opts.date });
 }
 
 /**

@@ -9,7 +9,7 @@ import { emailBooks, emailBooksBlock } from "./email-books";
 import { fillBookPitches } from "./book-pitch";
 import { withCommunity } from "./community-email";
 import { withLogo } from "./email-brand";
-import { applyBriefingFlows } from "./langflow";
+import { applyBriefingFlows, applyQuotesFlows } from "./langflow";
 import {
   loadQuotesContent, loadStoryCandidates, loadWeeklyContent, quotesLabels, quotesNewsletter, weeklyLabels, weeklyNewsletter,
   type QuotesContent, type QuotesLabels, type WeeklyContent, type WeeklyLabels,
@@ -62,6 +62,8 @@ export async function quotesIn(lang: Locale, content: QuotesContent, books: stri
     ...labelKeys.map((k) => labels[k]),
     ...content.quotes.map((q) => q.text),
     ...content.quizzes.flatMap((q) => [q.title, q.question, ...q.options]),
+    content.intro ?? "",
+    content.headline ?? "",
   ];
   const out = await translateMany(lang, texts);
   let i = 0;
@@ -69,7 +71,9 @@ export async function quotesIn(lang: Locale, content: QuotesContent, books: stri
   const tLabels = Object.fromEntries(labelKeys.map((k) => [k, next()])) as QuotesLabels;
   const quotes = content.quotes.map((q) => ({ ...q, text: next() }));
   const quizzes = content.quizzes.map((q) => ({ ...q, title: next(), question: next(), options: q.options.map(() => next()) }));
-  const localized = { quotes, quizzes, guests: content.guests };
+  const intro = next();
+  const headline = next();
+  const localized = { quotes, quizzes, guests: content.guests, intro: content.intro ? intro : "", headline: content.headline ? headline : "" };
   return (key?: string) => quotesNewsletter(localized, { labels: tLabels, unsubscribeKey: key, locale: DATE_LOCALE[lang], books });
 }
 
@@ -111,7 +115,7 @@ async function editionBuilder(db: PrismaClient, edition: Edition) {
     const content = await applyBriefingFlows(db, await loadWeeklyContent(db), () => loadStoryCandidates(db));
     return { build: (lang: Locale) => weeklyIn(lang, content), fallback: () => weeklyNewsletter(content).subject };
   }
-  const content = await loadQuotesContent(db);
+  const content = await applyQuotesFlows(db, await loadQuotesContent(db)); // Langflow's note and subject, when on
   // Same 3 random books for everyone in this send; the box is rendered per language.
   const picked = await emailBooks({ count: 3, random: true });
   return {
