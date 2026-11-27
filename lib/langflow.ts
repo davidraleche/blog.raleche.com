@@ -1,6 +1,8 @@
-// Langflow (visual AI flows) for the newsletter. Langflow runs as its own Cloud Run service ("langflow"), behind
-// Google's sign-in gate (IAP) for people; raleche.com calls its API with an API key plus a Google ID token of the
-// service account. Settings and the run history live in the Setting table. No server-only imports: the newsletter
+// Langflow (visual AI flows) for the newsletter. Two Cloud Run services share one Langflow database:
+//   langflow      the editor, behind Google's sign-in gate (IAP), for people (LANGFLOW_EDITOR_URL)
+//   langflow-api  the API door, open only to raleche.com's service account (LANGFLOW_URL)
+// raleche.com calls langflow-api with a Langflow API key (x-api-key) plus a Google ID token in
+// X-Serverless-Authorization (Langflow reads the plain Authorization header as its own login). Settings and the run history live in the Setting table. No server-only imports: the newsletter
 // job (scripts/send-weekly.ts) uses this too.
 import type { PrismaClient } from "@prisma/client";
 
@@ -35,7 +37,7 @@ async function logRun(db: PrismaClient, run: LangflowRun) {
   await db.setting.upsert({ where: { key: RUNS_KEY }, create: { key: RUNS_KEY, value }, update: { value } });
 }
 
-/** A Google ID token for the IAP gate, from the Cloud Run metadata server (none locally). */
+/** A Google ID token for the langflow-api service, from the Cloud Run metadata server (none locally). */
 async function idToken() {
   const audience = (process.env.LANGFLOW_AUDIENCE || base()).trim();
   try {
@@ -49,7 +51,7 @@ async function call(path: string, init: RequestInit & { timeoutMs?: number } = {
   if (!langflowConfigured()) throw new Error("Langflow is not configured (LANGFLOW_URL and LANGFLOW_API_KEY)");
   const token = await idToken();
   const headers: Record<string, string> = { "x-api-key": process.env.LANGFLOW_API_KEY!, "Content-Type": "application/json", Accept: "application/json" };
-  if (token) headers.Authorization = `Bearer ${token}`;
+  if (token) headers["X-Serverless-Authorization"] = `Bearer ${token}`;
   const res = await fetch(`${base()}${path}`, { ...init, headers, cache: "no-store", signal: AbortSignal.timeout(init.timeoutMs ?? 30_000) });
   const text = await res.text();
   if (!res.ok) throw new Error(`Langflow ${res.status}: ${text.replace(/\s+/g, " ").slice(0, 200)}`);
