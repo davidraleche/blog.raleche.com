@@ -2,8 +2,12 @@
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth";
+import { sendEmail } from "@/lib/email";
+import { isLocale, type Locale } from "@/lib/i18n/messages";
+import { emailBooks, emailBooksBlock } from "@/lib/email-books";
+import { quotesIn, weeklyIn } from "@/lib/weekly-send";
 import { loadQuotesContent, loadStoryCandidates, loadWeeklyContent } from "@/lib/weekly-newsletter";
-import { TASKS, briefingInput, quotesNoteInput, quotesSubjectInput, getLangflowSettings, listFlows, picksInput, runFlow, saveLangflowSettings, subjectInput, type LangflowTask } from "@/lib/langflow";
+import { TASKS, applyBriefingFlows, applyQuotesFlows, briefingInput, quotesNoteInput, quotesSubjectInput, getLangflowSettings, listFlows, picksInput, runFlow, saveLangflowSettings, subjectInput, type LangflowTask } from "@/lib/langflow";
 
 const taskOf = (form: FormData): LangflowTask => {
   const t = String(form.get("task") ?? "");
@@ -45,4 +49,27 @@ export async function runLangflowNow(form: FormData) {
     msg = "failed";
   }
   redirect(`/admin/langflow?msg=${msg}`);
+}
+
+/** Email only the signed-in admin the full newsletter with just this one flow in it (even if it is off for everyone). */
+export async function sendFlowTest(form: FormData) {
+  const admin = await requireAdmin();
+  const task = taskOf(form);
+  const flowId = String(form.get("flowId") ?? "");
+  if (!flowId) redirect(`/admin/langflow?msg=pick#${task}`);
+  if (!admin.email) redirect(`/admin/langflow?msg=noemail#${task}`);
+  const flowName = (await listFlows().catch(() => [])).find((f) => f.id === flowId)?.name ?? "";
+  const only = { task, flowId, flowName };
+  const lang: Locale = isLocale(admin.language) ? admin.language : "en";
+  let email: { subject: string; html: string };
+  if (task === "quotesNote" || task === "quotesSubject") {
+    const content = await applyQuotesFlows(db, await loadQuotesContent(db), only);
+    const books = await emailBooksBlock(lang, { pick: await emailBooks({ count: 3, random: true }) });
+    email = (await quotesIn(lang, content, books))();
+  } else {
+    const content = await applyBriefingFlows(db, await loadWeeklyContent(db), () => loadStoryCandidates(db), only);
+    email = (await weeklyIn(lang, content))();
+  }
+  await sendEmail(admin.email, `[TEST ${flowName || task}] ${email.subject}`, email.html, [], lang);
+  redirect(`/admin/langflow?msg=tested#${task}`);
 }

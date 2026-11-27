@@ -190,33 +190,36 @@ export function parsePicks(text: string, n: number) {
   return out;
 }
 
+/** A test of one flow: only this task runs, with this flow, even when it is switched off for the real send. */
+export type OnlyFlow = { task: LangflowTask; flowId: string; flowName: string };
+
 /** Run the flow chosen for a task, or null when that task is off, Langflow isn't set up, or the flow fails. */
-async function runTask(db: PrismaClient, task: LangflowTask, input: string) {
+async function runTask(db: PrismaClient, task: LangflowTask, input: string, only?: OnlyFlow) {
   if (!langflowConfigured()) return null;
-  const s = (await getLangflowSettings(db))[task];
+  const s = only ? (only.task === task ? { ...only, enabled: true } : OFF) : (await getLangflowSettings(db))[task];
   if (!s.enabled || !s.flowId) return null;
   try {
-    return await runFlow(db, { id: s.flowId, name: s.flowName }, input, "briefing", task);
+    return await runFlow(db, { id: s.flowId, name: s.flowName }, input, only ? "admin" : "briefing", task);
   } catch (e) {
-    console.error(`[langflow] briefing ${task} skipped:`, e instanceof Error ? e.message : e);
+    console.error(`[langflow] ${task} skipped:`, e instanceof Error ? e.message : e);
     return null;
   }
 }
 
 /** The editor's note for the briefing, or "" (then the edition goes out without it). */
-export async function briefingIntro(db: PrismaClient, content: BriefingFacts) {
-  const text = await runTask(db, "note", briefingInput(content));
+export async function briefingIntro(db: PrismaClient, content: BriefingFacts, only?: OnlyFlow) {
+  const text = await runTask(db, "note", briefingInput(content), only);
   return text ? text.replace(/\r/g, "").slice(0, 1200) : "";
 }
 /** The subject line words, or "" (then the subject names the guests as before). */
-export async function briefingHeadline(db: PrismaClient, content: BriefingFacts) {
-  const text = await runTask(db, "subject", subjectInput(content));
+export async function briefingHeadline(db: PrismaClient, content: BriefingFacts, only?: OnlyFlow) {
+  const text = await runTask(db, "subject", subjectInput(content), only);
   return text ? cleanSubject(text) : "";
 }
 /** The stories to lead with, picked by the flow from `candidates`, or null (then the newest stories, as before). */
-export async function briefingPicks<T extends Candidate>(db: PrismaClient, candidates: T[], count = 5): Promise<T[] | null> {
+export async function briefingPicks<T extends Candidate>(db: PrismaClient, candidates: T[], count = 5, only?: OnlyFlow): Promise<T[] | null> {
   if (candidates.length <= count) return null;
-  const text = await runTask(db, "picks", picksInput(candidates, count));
+  const text = await runTask(db, "picks", picksInput(candidates, count), only);
   const picked = text ? parsePicks(text, candidates.length) : [];
   if (picked.length < Math.min(3, count)) {
     if (text) console.error("[langflow] briefing picks ignored, answer had too few story numbers:", text.slice(0, 120));
@@ -232,23 +235,24 @@ export async function applyBriefingFlows<C extends BriefingFacts & { latest: unk
   db: PrismaClient,
   content: C,
   candidates: () => Promise<(C["latest"][number] & Candidate)[]>,
+  only?: OnlyFlow,
 ) {
   if (!langflowConfigured()) return content;
-  const s = await getLangflowSettings(db);
-  if (s.picks.enabled && s.picks.flowId) {
-    const picked = await briefingPicks(db, await candidates().catch(() => []), content.latest.length || 5);
+  const picksOn = only ? only.task === "picks" : (await getLangflowSettings(db)).picks.enabled;
+  if (picksOn) {
+    const picked = await briefingPicks(db, await candidates().catch(() => []), content.latest.length || 5, only);
     if (picked) content.latest = picked;
   }
-  const [intro, headline] = await Promise.all([briefingIntro(db, content), briefingHeadline(db, content)]);
+  const [intro, headline] = await Promise.all([briefingIntro(db, content, only), briefingHeadline(db, content, only)]);
   content.intro = intro;
   content.headline = headline;
   return content;
 }
 
 /** The Quotes & quiz edition's note and subject line from their flows; each is "" when off or failing. */
-export async function applyQuotesFlows<C extends QuotesFacts & { intro?: string; headline?: string }>(db: PrismaClient, content: C) {
+export async function applyQuotesFlows<C extends QuotesFacts & { intro?: string; headline?: string }>(db: PrismaClient, content: C, only?: OnlyFlow) {
   if (!langflowConfigured()) return content;
-  const [note, subject] = await Promise.all([runTask(db, "quotesNote", quotesNoteInput(content)), runTask(db, "quotesSubject", quotesSubjectInput(content))]);
+  const [note, subject] = await Promise.all([runTask(db, "quotesNote", quotesNoteInput(content), only), runTask(db, "quotesSubject", quotesSubjectInput(content), only)]);
   content.intro = note ? note.replace(/\r/g, "").slice(0, 1000) : "";
   content.headline = subject ? cleanSubject(subject) : "";
   return content;

@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import { PageTitle, Badge, Stat } from "@/components/admin/ui";
 import { TASKS, getLangflowSettings, langflowConfigured, langflowEditorUrl, langflowRuns, listFlows, type LangflowFlow, type LangflowTask } from "@/lib/langflow";
-import { runLangflowNow, saveLangflow } from "./actions";
+import { runLangflowNow, saveLangflow, sendFlowTest } from "./actions";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Langflow" };
@@ -39,6 +39,8 @@ const MSG: Record<string, string> = {
   ran: "Flow ran (nothing was sent): its answer is at the top of Recent runs.",
   failed: "The flow failed: the error is at the top of Recent runs.",
   pick: "Pick a flow first.",
+  tested: "Test sent to your email only, with just that flow in it. The flow's answer is also at the top of Recent runs.",
+  noemail: "Your admin account has no email address to send the test to.",
 };
 
 /** Admin-only (the admin layout checks the session): Langflow flows, which one writes the briefing's note, recent runs. */
@@ -77,7 +79,7 @@ export default async function LangflowAdmin({ searchParams }: { searchParams: Pr
       </div>
 
       <p className="mb-3 text-sm text-slate-300">
-        Before each newsletter (the briefing on Monday, Wednesday and Friday; Quotes &amp; quiz on Sunday, Tuesday and Thursday), raleche.com asks the chosen flows for help. Each flow should take a chat input and end with a Chat Output; the instructions come with the input, so one general flow (for example from the &quot;Basic Prompting&quot; template) can do all three. Sending, timing, translation and unsubscribe stay in raleche.com, and anything a flow can&apos;t do in time is left as before. &quot;Try it&quot; runs the selected flow without sending anything; &quot;Send test to me&quot; on the Newsletter page shows the whole email.
+        Before each newsletter (the briefing on Monday, Wednesday and Friday; Quotes &amp; quiz on Sunday, Tuesday and Thursday), raleche.com asks the chosen flows for help. Each flow should take a chat input and end with a Chat Output; the instructions come with the input, so one general flow (for example from the &quot;Basic Prompting&quot; template) can do all three. Sending, timing, translation and unsubscribe stay in raleche.com, and anything a flow can&apos;t do in time is left as before. &quot;Try it&quot; runs the selected flow and shows its answer here; &quot;Send test to me&quot; emails only you the whole newsletter with just that flow in it, even while it is off for everyone else.
       </p>
       <div className="mb-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {TASKS.map((task) => {
@@ -95,9 +97,10 @@ export default async function LangflowAdmin({ searchParams }: { searchParams: Pr
                   {s.flowId && !flows.some((f) => f.id === s.flowId) && <option value={s.flowId}>{s.flowName || s.flowId} (not listed)</option>}
                 </select>
                 <label className="flex items-center gap-2 font-mono text-xs text-slate-300"><input type="checkbox" name="enabled" defaultChecked={s.enabled} /> use it in the newsletter</label>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <button className="term-btn">Save</button>
                   <button formAction={runLangflowNow} className="term-btn-ghost">Try it</button>
+                  <button formAction={sendFlowTest} className="term-btn-ghost">Send test to me</button>
                 </div>
               </form>
             </section>
