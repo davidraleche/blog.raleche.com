@@ -6,8 +6,12 @@
 // job (scripts/send-weekly.ts) uses this too.
 import type { PrismaClient } from "@prisma/client";
 
-export type LangflowSettings = { flowId: string; flowName: string; enabled: boolean };
-export type LangflowRun = { at: string; flowId: string; flowName: string; source: "admin" | "briefing"; ok: boolean; ms: number; output: string; error?: string };
+/** What a flow is used for in the briefing: the editor's note, the subject line, or which stories lead. */
+export const TASKS = ["note", "subject", "picks"] as const;
+export type LangflowTask = (typeof TASKS)[number];
+export type TaskSettings = { flowId: string; flowName: string; enabled: boolean };
+export type LangflowSettings = Record<LangflowTask, TaskSettings>;
+export type LangflowRun = { at: string; flowId: string; flowName: string; source: "admin" | "briefing"; task?: LangflowTask; ok: boolean; ms: number; output: string; error?: string };
 export type LangflowFlow = { id: string; name: string; description: string; updatedAt: string | null };
 
 const SETTINGS_KEY = "langflow";
@@ -19,9 +23,13 @@ const base = () => (process.env.LANGFLOW_URL || "").trim().replace(/\/$/, "");
 export const langflowEditorUrl = () => (process.env.LANGFLOW_EDITOR_URL || base()).trim().replace(/\/$/, "");
 export const langflowConfigured = () => !!(base() && process.env.LANGFLOW_API_KEY);
 
+const OFF: TaskSettings = { flowId: "", flowName: "", enabled: false };
 export async function getLangflowSettings(db: PrismaClient): Promise<LangflowSettings> {
   const row = await db.setting.findUnique({ where: { key: SETTINGS_KEY } });
-  return { flowId: "", flowName: "", enabled: false, ...(row ? (JSON.parse(row.value) as Partial<LangflowSettings>) : {}) };
+  const raw = (row ? JSON.parse(row.value) : {}) as Partial<LangflowSettings> & Partial<TaskSettings>;
+  // The first version kept one flow (the editor's note) at the top level.
+  const legacy = raw.flowId ? { flowId: raw.flowId, flowName: raw.flowName ?? "", enabled: !!raw.enabled } : undefined;
+  return { note: { ...OFF, ...(raw.note ?? legacy) }, subject: { ...OFF, ...raw.subject }, picks: { ...OFF, ...raw.picks } };
 }
 export async function saveLangflowSettings(db: PrismaClient, s: LangflowSettings) {
   const value = JSON.stringify(s);
@@ -78,7 +86,7 @@ function outputText(j: unknown): string {
 }
 
 /** Run a flow with a text input and return its answer. Every run is recorded for the admin page. */
-export async function runFlow(db: PrismaClient, flow: { id: string; name: string }, input: string, source: LangflowRun["source"]) {
+export async function runFlow(db: PrismaClient, flow: { id: string; name: string }, input: string, source: LangflowRun["source"], task?: LangflowTask) {
   const t0 = Date.now();
   try {
     // A cold start of the Langflow service takes up to a minute, so runs get a generous limit.
@@ -89,39 +97,121 @@ export async function runFlow(db: PrismaClient, flow: { id: string; name: string
     });
     const output = outputText(j);
     if (!output) throw new Error("the flow returned no text (does it end with a Chat Output?)");
-    await logRun(db, { at: new Date().toISOString(), flowId: flow.id, flowName: flow.name, source, ok: true, ms: Date.now() - t0, output: output.slice(0, 4000) }).catch(() => {});
+    await logRun(db, { at: new Date().toISOString(), flowId: flow.id, flowName: flow.name, source, task, ok: true, ms: Date.now() - t0, output: output.slice(0, 4000) }).catch(() => {});
     return output;
   } catch (e) {
     const error = e instanceof Error ? e.message : String(e);
-    await logRun(db, { at: new Date().toISOString(), flowId: flow.id, flowName: flow.name, source, ok: false, ms: Date.now() - t0, output: "", error }).catch(() => {});
+    await logRun(db, { at: new Date().toISOString(), flowId: flow.id, flowName: flow.name, source, task, ok: false, ms: Date.now() - t0, output: "", error }).catch(() => {});
     throw new Error(error);
   }
 }
 
-/** What the briefing sends to the flow: this edition's stories, as plain text the flow can read. */
-export function briefingInput(content: { latest: { title: string; dek: string; slug: string }[]; mostRead: { title: string }[]; guests?: string[] }) {
+type BriefingFacts = { latest: { title: string; dek: string }[]; mostRead: { title: string }[]; guests?: string[] };
+type Candidate = { title: string; dek: string; reads: number; speaker: string | null };
+
+const storyLines = (c: BriefingFacts) => [
+  "New stories:",
+  ...c.latest.map((s) => `- ${s.title}${s.dek ? `: ${s.dek}` : ""}`),
+  "",
+  "Most read this week:",
+  ...c.mostRead.map((s) => `- ${s.title}`),
+  c.guests?.length ? `\nGuests: ${c.guests.join(", ")}` : "",
+];
+
+/** What each task sends to its flow: the instructions and this edition's facts, as plain text. */
+export function briefingInput(content: BriefingFacts) {
   return [
     "Write a short, warm editor's note (60 to 110 words, plain text, no title, no greeting line, no sign-off) introducing this edition of The IT Raleche's Briefing, a newsletter about interviews with tech leaders. Mention one or two of the new stories by name. Use only the facts below.",
     "",
-    "New stories:",
-    ...content.latest.map((s) => `- ${s.title}${s.dek ? `: ${s.dek}` : ""}`),
+    ...storyLines(content),
+  ].join("\n");
+}
+export function subjectInput(content: BriefingFacts) {
+  return [
+    "Write the words for the email subject line of this edition of The IT Raleche's Briefing, a newsletter about interviews with tech leaders. The email subject will read \"The IT Raleche's Briefing — <your words> <date>\", so give only your words: 3 to 8 words, at most 60 characters, plain text, no quotes, no emoji, no date, no clickbait. Naming a well-known guest works well. Answer with the words only, on one line. Use only the facts below.",
     "",
-    "Most read this week:",
-    ...content.mostRead.map((s) => `- ${s.title}`),
-    content.guests?.length ? `\nGuests: ${content.guests.join(", ")}` : "",
+    ...storyLines(content),
+  ].join("\n");
+}
+export function picksInput(candidates: Candidate[], count: number) {
+  return [
+    `Choose the ${count} stories that should lead this edition of The IT Raleche's Briefing, a newsletter about interviews with tech leaders, best first. Favour fresh stories with well-known guests and stories readers are already opening; avoid two stories about the same guest. Answer only with the ${count} numbers, separated by commas, for example: 3, 1, 7, 2, 5`,
+    "",
+    "Stories (newest first, reads over the last 30 days):",
+    ...candidates.map((c, i) => `${i + 1}. ${c.title}${c.speaker ? ` (guest: ${c.speaker})` : ""} [${c.reads} reads]${c.dek ? ` — ${c.dek}` : ""}`),
   ].join("\n");
 }
 
-/** The editor's note for the briefing from the chosen flow, or "" (then the edition goes out as before). */
-export async function briefingIntro(db: PrismaClient, content: Parameters<typeof briefingInput>[0]) {
-  if (!langflowConfigured()) return "";
-  const s = await getLangflowSettings(db);
-  if (!s.enabled || !s.flowId) return "";
-  try {
-    const text = await runFlow(db, { id: s.flowId, name: s.flowName }, briefingInput(content), "briefing");
-    return text.replace(/\r/g, "").slice(0, 1200);
-  } catch (e) {
-    console.error("[langflow] briefing intro skipped:", e instanceof Error ? e.message : e);
-    return "";
+/** The words a subject flow answered, cleaned up, or "" when they don't look like a subject. */
+export function cleanSubject(text: string) {
+  const line = (text.split("\n").map((l) => l.trim()).find(Boolean) ?? "")
+    .replace(/^(subject( line)?|words)\s*:\s*/i, "")
+    .replace(/^["'“”‘’]+|["'“”‘’]+$/g, "")
+    .replace(/^The IT Raleche'?s Briefing\s*[—–-]\s*/i, "")
+    .trim();
+  return line.length >= 3 && line.length <= 70 ? line : "";
+}
+/** The story numbers a picks flow answered, as 0-based indexes (valid, distinct, in order). */
+export function parsePicks(text: string, n: number) {
+  const out: number[] = [];
+  for (const m of text.match(/\d+/g) ?? []) {
+    const i = Number(m) - 1;
+    if (i >= 0 && i < n && !out.includes(i)) out.push(i);
   }
+  return out;
+}
+
+/** Run the flow chosen for a task, or null when that task is off, Langflow isn't set up, or the flow fails. */
+async function runTask(db: PrismaClient, task: LangflowTask, input: string) {
+  if (!langflowConfigured()) return null;
+  const s = (await getLangflowSettings(db))[task];
+  if (!s.enabled || !s.flowId) return null;
+  try {
+    return await runFlow(db, { id: s.flowId, name: s.flowName }, input, "briefing", task);
+  } catch (e) {
+    console.error(`[langflow] briefing ${task} skipped:`, e instanceof Error ? e.message : e);
+    return null;
+  }
+}
+
+/** The editor's note for the briefing, or "" (then the edition goes out without it). */
+export async function briefingIntro(db: PrismaClient, content: BriefingFacts) {
+  const text = await runTask(db, "note", briefingInput(content));
+  return text ? text.replace(/\r/g, "").slice(0, 1200) : "";
+}
+/** The subject line words, or "" (then the subject names the guests as before). */
+export async function briefingHeadline(db: PrismaClient, content: BriefingFacts) {
+  const text = await runTask(db, "subject", subjectInput(content));
+  return text ? cleanSubject(text) : "";
+}
+/** The stories to lead with, picked by the flow from `candidates`, or null (then the newest stories, as before). */
+export async function briefingPicks<T extends Candidate>(db: PrismaClient, candidates: T[], count = 5): Promise<T[] | null> {
+  if (candidates.length <= count) return null;
+  const text = await runTask(db, "picks", picksInput(candidates, count));
+  const picked = text ? parsePicks(text, candidates.length) : [];
+  if (picked.length < Math.min(3, count)) {
+    if (text) console.error("[langflow] briefing picks ignored, answer had too few story numbers:", text.slice(0, 120));
+    return null;
+  }
+  // A short answer is topped up with the newest stories it left out.
+  const rest = candidates.map((_, i) => i).filter((i) => !picked.includes(i));
+  return [...picked, ...rest].slice(0, count).map((i) => candidates[i]);
+}
+
+/** Everything the chosen flows add to a briefing: picks first (they change the stories), then note and subject together. */
+export async function applyBriefingFlows<C extends BriefingFacts & { latest: unknown[]; intro?: string; headline?: string }>(
+  db: PrismaClient,
+  content: C,
+  candidates: () => Promise<(C["latest"][number] & Candidate)[]>,
+) {
+  if (!langflowConfigured()) return content;
+  const s = await getLangflowSettings(db);
+  if (s.picks.enabled && s.picks.flowId) {
+    const picked = await briefingPicks(db, await candidates().catch(() => []), content.latest.length || 5);
+    if (picked) content.latest = picked;
+  }
+  const [intro, headline] = await Promise.all([briefingIntro(db, content), briefingHeadline(db, content)]);
+  content.intro = intro;
+  content.headline = headline;
+  return content;
 }

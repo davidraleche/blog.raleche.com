@@ -5,16 +5,16 @@ import { requireAdmin } from "@/lib/auth";
 import { sendEmail } from "@/lib/email";
 import { isLocale, type Locale } from "@/lib/i18n/messages";
 import { fillBookPitches } from "@/lib/book-pitch";
-import { loadWeeklyContent } from "@/lib/weekly-newsletter";
-import { briefingIntro } from "@/lib/langflow";
+import { loadStoryCandidates, loadWeeklyContent } from "@/lib/weekly-newsletter";
+import { applyBriefingFlows } from "@/lib/langflow";
 import { sendBriefingToAll, weeklyIn } from "@/lib/weekly-send";
 
 export async function sendWeeklyTest() {
   const admin = await requireAdmin();
   await fillBookPitches().catch(() => 0); // books without a "why read it" pitch get one before sending
   const lang: Locale = isLocale(admin.language) ? admin.language : "en";
-  const content = await loadWeeklyContent(db);
-  content.intro = await briefingIntro(db, content); // the Langflow editor's note, as the real send would have it
+  // Langflow's picks, editor's note and subject line, as the real send would have them.
+  const content = await applyBriefingFlows(db, await loadWeeklyContent(db), () => loadStoryCandidates(db));
   const build = await weeklyIn(lang, content);
   const { subject, html } = build();
   if (admin.email) await sendEmail(admin.email, `[TEST] ${subject}`, html, [], lang);

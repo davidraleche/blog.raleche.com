@@ -12,7 +12,8 @@ import { extractQuotes, isPersonName } from "./quote-extract";
 
 type Story = { title: string; slug: string; dek: string; coverImage: string | null; readMinutes: number };
 type QuizTeaser = Story & { question: string; options: string[] };
-export type WeeklyContent = { quizzes: QuizTeaser[]; latest: Story[]; mostRead: (Story & { reads: number })[]; guests?: string[]; /** Editor's note written by a Langflow flow (lib/langflow.ts), plain text. */ intro?: string };
+export type WeeklyContent = { quizzes: QuizTeaser[]; latest: Story[]; mostRead: (Story & { reads: number })[]; guests?: string[]; /** Editor's note written by a Langflow flow (lib/langflow.ts), plain text. */ intro?: string; /** Subject line words from a Langflow flow, in place of the guest names. */ headline?: string };
+export type StoryCandidate = Story & { reads: number; speaker: string | null };
 
 const storySelect = { id: true, title: true, slug: true, dek: true, coverImage: true, readMinutes: true } as const;
 const published = () => ({ status: "published", publishedAt: { lte: new Date() } });
@@ -50,6 +51,14 @@ export async function loadWeeklyContent(db: PrismaClient): Promise<WeeklyContent
   const speakers = await db.post.findMany({ where: { ...published(), speaker: { not: null } }, orderBy: { publishedAt: "desc" }, take: 10, select: { speaker: true } });
   const guests = [...new Set(speakers.map((p) => p.speaker!.trim()).filter(isPersonName))];
   return { quizzes, latest, mostRead, guests };
+}
+
+/** The newest stories with their reads over 30 days: what a Langflow flow picks the briefing's "latest" from. */
+export async function loadStoryCandidates(db: PrismaClient, n = 12): Promise<StoryCandidate[]> {
+  const posts = await db.post.findMany({ where: published(), orderBy: { publishedAt: "desc" }, take: n, select: { ...storySelect, speaker: true } });
+  const since = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+  const views = await db.postView.groupBy({ by: ["postId"], where: { day: { gte: since }, postId: { in: posts.map((p) => p.id) } }, _sum: { count: true } });
+  return posts.map((p) => ({ ...p, reads: views.find((v) => v.postId === p.id)?._sum.count ?? 0 }));
 }
 
 /** "Andy Jassy, Satya Nadella & more": the first two guests, kept short for inbox previews. */
@@ -158,7 +167,7 @@ ${content.intro.trim().split(/\n{2,}/).map((p) => `<p style="margin:8px 0 0;font
 <!--sec:quiz-->${quizzes}
 <!--sec:most-read-->${mostRead}
 <!--sec:wheel-->${wheel}`;
-  return emailShell({ kind: "briefing", body, L, lang, date, url, guests: content.guests, books: opts.books, unsubscribeKey: opts.unsubscribeKey, when: opts.date });
+  return emailShell({ kind: "briefing", body, L, lang, date, url, guests: content.guests, headline: content.headline, books: opts.books, unsubscribeKey: opts.unsubscribeKey, when: opts.date });
 }
 
 /** Quiz section: the first question of each story, every answer links to the quiz on the site. */
@@ -190,6 +199,7 @@ function emailShell(o: {
   date: string;
   url: string;
   guests?: string[];
+  headline?: string;
   books?: string;
   unsubscribeKey?: string;
   when?: Date;
@@ -212,7 +222,7 @@ ${o.body}
 
   // "The IT Raleche's Briefing — Andy Jassy, Satya Nadella & more 11/23/26"
   const short = (o.when ?? new Date()).toLocaleDateString("en-US", { month: "2-digit", day: "2-digit", year: "2-digit", timeZone: "America/New_York" });
-  const who = guestSnippet(o.guests);
+  const who = o.headline?.trim() || guestSnippet(o.guests);
   return { subject: `${L.subject} — ${who ? `${who} ` : ""}${short}`, html };
 }
 

@@ -1,14 +1,32 @@
 import { db } from "@/lib/db";
 import { PageTitle, Badge, Stat } from "@/components/admin/ui";
-import { getLangflowSettings, langflowConfigured, langflowEditorUrl, langflowRuns, listFlows, type LangflowFlow } from "@/lib/langflow";
+import { TASKS, getLangflowSettings, langflowConfigured, langflowEditorUrl, langflowRuns, listFlows, type LangflowFlow, type LangflowTask } from "@/lib/langflow";
 import { runLangflowNow, saveLangflow } from "./actions";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Langflow" };
 
+const TASK_INFO: Record<LangflowTask, { title: string; short: string; text: string }> = {
+  note: {
+    title: "Editor's note",
+    short: "note",
+    text: "The flow gets this edition's stories and writes a short note that opens the email as \"From the editor\", translated for each reader. If it is off or fails, the email goes out without the note.",
+  },
+  subject: {
+    title: "Subject line",
+    short: "subject",
+    text: "The flow gets this edition's stories and writes the words in the middle of the subject: \"The IT Raleche's Briefing — <its words> 11/27/26\" (3 to 8 words, translated for each reader). If it is off, fails or answers something too long, the subject names the guests as before.",
+  },
+  picks: {
+    title: "Story picks",
+    short: "picks",
+    text: "The flow gets the 12 newest stories with their reads and answers with the numbers of the 5 that lead the email under \"The latest\", best first. If it is off, fails or answers fewer than 3 valid numbers, the 5 newest stories lead as before.",
+  },
+};
+
 const MSG: Record<string, string> = {
   saved: "Saved.",
-  ran: "Flow ran: its answer is at the top of Recent runs.",
+  ran: "Flow ran (nothing was sent): its answer is at the top of Recent runs.",
   failed: "The flow failed: the error is at the top of Recent runs.",
   pick: "Pick a flow first.",
 };
@@ -29,6 +47,8 @@ export default async function LangflowAdmin({ searchParams }: { searchParams: Pr
   }
   const editor = langflowEditorUrl();
   const last = runs.find((r) => r.source === "briefing");
+  const onCount = TASKS.filter((t) => settings[t].enabled).length;
+  const usedFor = (id: string) => TASKS.filter((t) => settings[t].flowId === id);
   const okRate = runs.length ? Math.round((100 * runs.filter((r) => r.ok).length) / runs.length) : 0;
 
   return (
@@ -41,26 +61,39 @@ export default async function LangflowAdmin({ searchParams }: { searchParams: Pr
 
       <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat label="Flows" value={configured && !error ? String(flows.length) : "-"} />
-        <Stat label="Briefing note" value={settings.enabled ? "On" : "Off"} sub={settings.flowName || undefined} />
+        <Stat label="Briefing tasks on" value={`${onCount} of ${TASKS.length}`} sub={TASKS.filter((t) => settings[t].enabled).map((t) => TASK_INFO[t].short).join(", ") || undefined} />
         <Stat label="Last briefing run" value={last ? new Date(last.at).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "-"} sub={last ? (last.ok ? "ok" : "failed") : undefined} />
         <Stat label="Success (last 30)" value={runs.length ? `${okRate}%` : "-"} />
       </div>
 
-      <section className="term-panel mb-4 p-4">
-        <p className="term-label text-terminal-amber">Briefing editor&apos;s note</p>
-        <p className="mt-1 text-sm text-slate-300">
-          Before each Monday, Wednesday and Friday briefing, raleche.com sends this edition&apos;s stories to the chosen flow and puts its answer at the top of the email as &quot;From the editor&quot;, translated for each reader. If the flow is slow or fails, the briefing goes out without the note. The flow should take a chat input and end with a Chat Output.
-        </p>
-        <form action={saveLangflow} className="mt-3 flex flex-wrap items-center gap-3">
-          <select name="flowId" defaultValue={settings.flowId} className="term-input w-auto min-w-[16rem]">
-            <option value="">No flow</option>
-            {flows.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
-            {settings.flowId && !flows.some((f) => f.id === settings.flowId) && <option value={settings.flowId}>{settings.flowName || settings.flowId} (not listed)</option>}
-          </select>
-          <label className="flex items-center gap-2 font-mono text-xs text-slate-300"><input type="checkbox" name="enabled" defaultChecked={settings.enabled} /> use it in the briefing</label>
-          <button className="term-btn">Save</button>
-        </form>
-      </section>
+      <p className="mb-3 text-sm text-slate-300">
+        Before each Monday, Wednesday and Friday briefing, raleche.com asks the chosen flows for help. Each flow should take a chat input and end with a Chat Output; the instructions come with the input, so one general flow (for example from the &quot;Basic Prompting&quot; template) can do all three. Sending, timing, translation and unsubscribe stay in raleche.com, and anything a flow can&apos;t do in time is left as before. &quot;Try it&quot; runs the selected flow without sending anything; &quot;Send test to me&quot; on the Newsletter page shows the whole email.
+      </p>
+      <div className="mb-4 grid gap-4 lg:grid-cols-3">
+        {TASKS.map((task) => {
+          const s = settings[task];
+          const info = TASK_INFO[task];
+          return (
+            <section key={task} id={task} className="term-panel scroll-mt-20 p-4">
+              <p className="term-label text-terminal-amber">{info.title} {s.enabled ? <Badge tone="up">on</Badge> : <Badge tone="dim">off</Badge>}</p>
+              <p className="mt-1 text-xs text-slate-300">{info.text}</p>
+              <form action={saveLangflow} className="mt-3 flex flex-col gap-2">
+                <input type="hidden" name="task" value={task} />
+                <select name="flowId" defaultValue={s.flowId} className="term-input">
+                  <option value="">No flow</option>
+                  {flows.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+                  {s.flowId && !flows.some((f) => f.id === s.flowId) && <option value={s.flowId}>{s.flowName || s.flowId} (not listed)</option>}
+                </select>
+                <label className="flex items-center gap-2 font-mono text-xs text-slate-300"><input type="checkbox" name="enabled" defaultChecked={s.enabled} /> use it in the briefing</label>
+                <div className="flex gap-2">
+                  <button className="term-btn">Save</button>
+                  <button formAction={runLangflowNow} className="term-btn-ghost">Try it</button>
+                </div>
+              </form>
+            </section>
+          );
+        })}
+      </div>
 
       <section className="term-panel mb-4">
         <div className="border-b border-terminal-line px-4 py-2 term-label">Flows</div>
@@ -69,17 +102,12 @@ export default async function LangflowAdmin({ searchParams }: { searchParams: Pr
         {flows.map((f) => (
           <div key={f.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-terminal-line/60 px-4 py-3 last:border-0">
             <div className="min-w-0">
-              <p className="font-mono text-sm text-white">{f.name} {f.id === settings.flowId && <Badge tone={settings.enabled ? "up" : "dim"}>{settings.enabled ? "briefing" : "chosen, off"}</Badge>}</p>
+              <p className="font-mono text-sm text-white">{f.name} {usedFor(f.id).map((t) => <Badge key={t} tone={settings[t].enabled ? "up" : "dim"}>{TASK_INFO[t].short}{settings[t].enabled ? "" : ", off"}</Badge>)}</p>
               {f.description && <p className="mt-0.5 text-xs text-slate-400">{f.description}</p>}
               {f.updatedAt && <p className="mt-0.5 font-mono text-[10px] text-slate-500">updated {new Date(f.updatedAt).toLocaleString("en-US")}</p>}
             </div>
             <div className="flex items-center gap-2">
               {editor && <a href={`${editor}/flow/${f.id}`} target="_blank" rel="noopener" className="term-btn-ghost">Edit ↗</a>}
-              <form action={runLangflowNow}>
-                <input type="hidden" name="flowId" value={f.id} />
-                <input type="hidden" name="flowName" value={f.name} />
-                <button className="term-btn-ghost">Run now</button>
-              </form>
             </div>
           </div>
         ))}
@@ -93,7 +121,7 @@ export default async function LangflowAdmin({ searchParams }: { searchParams: Pr
             <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
               <Badge tone={r.ok ? "up" : "down"}>{r.ok ? "ok" : "failed"}</Badge>
               <span className="text-white">{r.flowName || r.flowId}</span>
-              <span className="text-slate-500">{r.source === "briefing" ? "briefing send" : "run from admin"} · {new Date(r.at).toLocaleString("en-US")} · {(r.ms / 1000).toFixed(1)}s</span>
+              <span className="text-slate-500">{r.task ? `${TASK_INFO[r.task].short} · ` : ""}{r.source === "briefing" ? "briefing send" : "tried from admin"} · {new Date(r.at).toLocaleString("en-US")} · {(r.ms / 1000).toFixed(1)}s</span>
             </div>
             {r.ok ? <p className="mt-2 whitespace-pre-wrap text-sm text-slate-200">{r.output}</p> : <p className="mt-2 font-mono text-xs text-terminal-down">{r.error}</p>}
           </div>

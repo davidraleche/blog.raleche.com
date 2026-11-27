@@ -9,9 +9,9 @@ import { emailBooks, emailBooksBlock } from "./email-books";
 import { fillBookPitches } from "./book-pitch";
 import { withCommunity } from "./community-email";
 import { withLogo } from "./email-brand";
-import { briefingIntro } from "./langflow";
+import { applyBriefingFlows } from "./langflow";
 import {
-  loadQuotesContent, loadWeeklyContent, quotesLabels, quotesNewsletter, weeklyLabels, weeklyNewsletter,
+  loadQuotesContent, loadStoryCandidates, loadWeeklyContent, quotesLabels, quotesNewsletter, weeklyLabels, weeklyNewsletter,
   type QuotesContent, type QuotesLabels, type WeeklyContent, type WeeklyLabels,
 } from "./weekly-newsletter";
 
@@ -36,6 +36,7 @@ export async function weeklyIn(lang: Locale, content: WeeklyContent) {
     ...stories.flatMap((s) => [s.title, s.dek]),
     ...content.quizzes.flatMap((q) => [q.question, ...q.options]),
     content.intro ?? "",
+    content.headline ?? "",
   ];
   const out = await translateMany(lang, texts);
   let i = 0;
@@ -47,7 +48,8 @@ export async function weeklyIn(lang: Locale, content: WeeklyContent) {
   const mostRead = content.mostRead.map(tStory);
   for (const q of quizzes) Object.assign(q, { question: next(), options: q.options.map(() => next()) });
   const intro = next();
-  const localized = { quizzes, latest, mostRead, guests: content.guests, intro: content.intro ? intro : "" };
+  const headline = next();
+  const localized = { quizzes, latest, mostRead, guests: content.guests, intro: content.intro ? intro : "", headline: content.headline ? headline : "" };
   return (key?: string) => weeklyNewsletter(localized, { labels: tLabels, unsubscribeKey: key, locale: DATE_LOCALE[lang], books });
 }
 
@@ -104,9 +106,9 @@ export async function lastBriefingAt(db: PrismaClient, edition: Edition = "brief
 /** The edition in one language, as a function of the reader's unsubscribe key. Quotes and quizzes are picked once per send. */
 async function editionBuilder(db: PrismaClient, edition: Edition) {
   if (edition === "briefing") {
-    const content = await loadWeeklyContent(db);
-    // The editor's note from the chosen Langflow flow; "" when it's off or fails, and the edition goes out as before.
-    content.intro = await briefingIntro(db, content);
+    // The chosen Langflow flows pick the lead stories and write the editor's note and subject line; any that is
+    // off, slow or failing is left out and that part goes out as before.
+    const content = await applyBriefingFlows(db, await loadWeeklyContent(db), () => loadStoryCandidates(db));
     return { build: (lang: Locale) => weeklyIn(lang, content), fallback: () => weeklyNewsletter(content).subject };
   }
   const content = await loadQuotesContent(db);

@@ -2,29 +2,39 @@
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth";
-import { loadWeeklyContent } from "@/lib/weekly-newsletter";
-import { briefingInput, getLangflowSettings, listFlows, runFlow, saveLangflowSettings } from "@/lib/langflow";
+import { loadStoryCandidates, loadWeeklyContent } from "@/lib/weekly-newsletter";
+import { TASKS, briefingInput, getLangflowSettings, listFlows, picksInput, runFlow, saveLangflowSettings, subjectInput, type LangflowTask } from "@/lib/langflow";
 
-/** Choose the flow that writes the briefing's editor's note, and turn it on or off. */
+const taskOf = (form: FormData): LangflowTask => {
+  const t = String(form.get("task") ?? "");
+  return (TASKS as readonly string[]).includes(t) ? (t as LangflowTask) : "note";
+};
+
+/** Choose the flow for one briefing task (note, subject or picks) and turn it on or off. */
 export async function saveLangflow(form: FormData) {
   await requireAdmin();
+  const task = taskOf(form);
   const flowId = String(form.get("flowId") ?? "");
   const flows = flowId ? await listFlows().catch(() => []) : [];
-  const flow = flows.find((f) => f.id === flowId);
-  const current = await getLangflowSettings(db);
-  await saveLangflowSettings(db, { flowId, flowName: flow?.name ?? (flowId === current.flowId ? current.flowName : ""), enabled: form.get("enabled") === "on" && !!flowId });
-  redirect("/admin/langflow?msg=saved");
+  const settings = await getLangflowSettings(db);
+  const current = settings[task];
+  const flowName = flows.find((f) => f.id === flowId)?.name ?? (flowId === current.flowId ? current.flowName : "");
+  await saveLangflowSettings(db, { ...settings, [task]: { flowId, flowName, enabled: form.get("enabled") === "on" && !!flowId } });
+  redirect(`/admin/langflow?msg=saved#${task}`);
 }
 
-/** Run a flow now with this week's briefing input, to see what it would write. */
+/** Run the selected flow now with this week's input for that task, to see what it would answer. Nothing is sent. */
 export async function runLangflowNow(form: FormData) {
   await requireAdmin();
+  const task = taskOf(form);
   const id = String(form.get("flowId") ?? "");
-  const name = String(form.get("flowName") ?? "");
-  if (!id) redirect("/admin/langflow?msg=pick");
+  if (!id) redirect(`/admin/langflow?msg=pick#${task}`);
+  const name = (await listFlows().catch(() => [])).find((f) => f.id === id)?.name ?? "";
   let msg = "ran";
   try {
-    await runFlow(db, { id, name }, briefingInput(await loadWeeklyContent(db)), "admin");
+    const content = await loadWeeklyContent(db);
+    const input = task === "picks" ? picksInput(await loadStoryCandidates(db), content.latest.length || 5) : task === "subject" ? subjectInput(content) : briefingInput(content);
+    await runFlow(db, { id, name }, input, "admin", task);
   } catch {
     msg = "failed";
   }
