@@ -4,6 +4,8 @@ import type { Metadata } from "next";
 import { db } from "@/lib/db";
 import { getUser, canReadSummaries } from "@/lib/auth";
 import { renderMarkdown } from "@/lib/markdown";
+import { readerGate, halveMarkdown, teaserOf } from "@/lib/gate";
+import { SignInGate } from "@/components/SignInGate";
 import { storyVideo } from "@/lib/youtube";
 import { hasTranscript } from "@/lib/transcript";
 import { unlockSummary, deleteOwnComment, reportComment } from "@/app/actions/tokens";
@@ -168,18 +170,24 @@ export default async function Story({ params, searchParams }: Props) {
   const { videoId, body: fullBody } = storyVideo(raw.body);
   const transcriptAvailable = raw.status === "published" && (await hasTranscript(raw.slug));
   const body = locked ? fullBody.split(/\n\n/).slice(0, 3).join("\n\n") : fullBody;
+  // Free sign-in wall: signed-out readers get the first half, then a blurred preview and a "free, just sign in" card.
+  // Crawlers get the whole article, marked as registration-walled in the JSON-LD.
+  const { crawler } = await readerGate();
+  const gated = !user && !locked && raw.status === "published";
+  const [freeBody, gatedBody] = gated ? halveMarkdown(body) : [body, ""];
   const rawRelated = await db.post.findMany({
     where: { status: "published", id: { not: raw.id }, categoryId: raw.categoryId },
     include: { category: true }, orderBy: { publishedAt: "desc" }, take: 3,
   });
   // Only translate the summary for readers who can see it.
   // Split the article right after its "The short version" section; the reader blocks go there.
-  const split = splitAfterShortVersion(body);
-  const [[post, ...related], bodyHtml, restHtml, summaryHtml] = await Promise.all([
+  const split = splitAfterShortVersion(freeBody);
+  const [[post, ...related], bodyHtml, restHtml, summaryHtml, gatedHtml] = await Promise.all([
     localizePosts(locale, [raw, ...rawRelated]),
-    translateHtml(contentLocale, renderMarkdown(split ? split[0] : body)),
+    translateHtml(contentLocale, renderMarkdown(split ? split[0] : freeBody)),
     split ? translateHtml(contentLocale, renderMarkdown(split[1])) : Promise.resolve(""),
     member && raw.executiveSummary ? translateHtml(contentLocale, renderMarkdown(raw.executiveSummary)) : Promise.resolve(""),
+    gated && gatedBody ? translateHtml(contentLocale, renderMarkdown(crawler ? gatedBody : teaserOf(gatedBody))) : Promise.resolve(""),
   ]);
 
   // Readers already on the newsletter list never get the signup pop-up.
@@ -224,7 +232,7 @@ export default async function Story({ params, searchParams }: Props) {
     <article>
       <ViewPing postId={post.id} />
       {raw.status === "published" && <NewsletterPopup source={`popup:${raw.slug}`} subscribed={isSubscriber} />}
-      {raw.status === "published" && <JsonLd data={articleJsonLd(raw)} />}
+      {raw.status === "published" && <JsonLd data={articleJsonLd(raw, { signInWall: true })} />}
       <header id="story" className="mx-auto max-w-4xl scroll-mt-4 px-4 pt-10 text-center">
         {post.category && <Link href={`/category/${post.category.slug}`} className="kicker hover:underline">{post.category.name}</Link>}
         {post.status !== "published" && <span className="ml-3 bg-terminal-amber px-2 py-0.5 font-mono text-[10px] uppercase">{post.status}</span>}
@@ -279,6 +287,17 @@ export default async function Story({ params, searchParams }: Props) {
             <div className="prose-article" dangerouslySetInnerHTML={{ __html: restHtml }} />
           </>
         )}
+        {gatedHtml && (crawler ? (
+          <div className="signin-gated prose-article" dangerouslySetInnerHTML={{ __html: gatedHtml }} />
+        ) : (
+          <div className="signin-gated">
+            <SignInGate
+              next={`/story/${raw.slug}`} googleEnabled={!!process.env.GOOGLE_CLIENT_ID}
+              labels={{ kicker: t("gateKicker"), title: t("gateTitle"), text: t("gateText"), google: t("continueGoogle"), email: t("gateEmail"), note: t("gateNote"), perks: t("gatePerks") }}
+              preview={<div className="prose-article" dangerouslySetInnerHTML={{ __html: gatedHtml }} />}
+            />
+          </div>
+        ))}
 
         {locked && (
           <div className="relative -mt-24 bg-gradient-to-t from-white via-white to-transparent pt-24 text-center">

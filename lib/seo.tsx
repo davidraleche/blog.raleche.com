@@ -41,7 +41,8 @@ export function siteJsonLd() {
 
 type PostWithCategory = Post & { category: Category | null };
 
-export function articleJsonLd(post: PostWithCategory) {
+/** signInWall: signed-out readers only see part of the article (the rest, in ".signin-gated", needs a free sign-in). */
+export function articleJsonLd(post: PostWithCategory, opts: { signInWall?: boolean } = {}) {
   const url = absUrl(`/story/${post.slug}`);
   const tags = post.tags.split(",").map((t) => t.trim()).filter(Boolean);
   return {
@@ -64,7 +65,8 @@ export function articleJsonLd(post: PostWithCategory) {
         wordCount: post.body.split(/\s+/).length,
         timeRequired: `PT${post.readMinutes}M`,
         inLanguage: "en-US",
-        isAccessibleForFree: !post.premium,
+        isAccessibleForFree: !post.premium && !opts.signInWall,
+        hasPart: !post.premium && opts.signInWall ? { "@type": "WebPageElement", isAccessibleForFree: false, cssSelector: ".signin-gated" } : undefined,
         about: post.speaker ? { "@type": "Person", name: post.speaker } : undefined,
         mentions: post.host ? [{ "@type": "Person", name: post.host }] : undefined,
         isBasedOn: post.sourceUrl || undefined,

@@ -7,7 +7,8 @@ import type { Messages } from "@/lib/i18n/messages";
 import { AmazonButton } from "@/components/AmazonButton";
 import { BookShareVideo } from "@/components/BookShareVideo";
 import { bookMiniVideos } from "@/lib/story-videos";
-import { getUser } from "@/lib/auth";
+import { readerGate } from "@/lib/gate";
+import { SignInGate } from "@/components/SignInGate";
 import { shareCodeFor } from "@/lib/share-rewards";
 import { SHARE_REWARD } from "@/lib/tokens";
 
@@ -17,14 +18,14 @@ export const metadata = { title: "Books", description: "The books RALECHE guests
 
 export default async function Books() {
   const { t } = await getI18n();
-  const [books, tag, videos, user] = await Promise.all([
+  const [books, tag, videos, { user, gated, crawler }] = await Promise.all([
     db.book.findMany({
       where: { mentions: { some: { post: { status: "published" } } } },
       include: { mentions: { where: { post: { status: "published" } }, include: { post: { select: { slug: true, title: true } } } } },
     }),
     amazonTag(),
     bookMiniVideos(),
-    getUser(),
+    readerGate(),
   ]);
   // Books with a 5-second share video: the panel to post it, with the reader's share code when signed in.
   const withVideo = books.filter((b) => videos[b.slug]);
@@ -38,16 +39,11 @@ export default async function Books() {
   // Most-mentioned first.
   books.sort((a, b) => b.mentions.length - a.mentions.length || a.title.localeCompare(b.title));
 
-  return (
-    <div className="mx-auto max-w-7xl px-4 py-10">
-      <p className="kicker">{t("books")}</p>
-      <h1 className="hed border-b-[3px] border-ink pb-4 text-7xl sm:text-9xl">{t("booksTitle")}</h1>
-      <p className="mt-4 max-w-2xl font-serif text-xl text-ink/70">{t("booksDek")}</p>
-
-      {books.length === 0 && <p className="py-16 font-serif text-xl text-ink/60">{t("noBooks")}</p>}
-
-      <div className="mt-10 grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
-        {books.map((b) => (
+  // Signed-out readers see the most-mentioned half; the rest needs a free sign-in.
+  const half = gated ? Math.ceil(books.length / 2) : books.length;
+  const free = books.slice(0, half);
+  const rest = books.slice(half);
+  const card = (b: (typeof books)[number]) => (
           <article key={b.id} id={b.slug} className="flex scroll-mt-24 gap-4 border-t-[3px] border-ink pt-4">
             <BookCover title={b.title} author={b.author} coverUrl={b.coverUrl} />
             <div className="flex min-w-0 flex-1 flex-col">
@@ -74,9 +70,28 @@ export default async function Books() {
                 )}
               </div>
             </div>
-          </article>
-        ))}
-      </div>
+          </article>);
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-10">
+      <p className="kicker">{t("books")}</p>
+      <h1 className="hed border-b-[3px] border-ink pb-4 text-7xl sm:text-9xl">{t("booksTitle")}</h1>
+      <p className="mt-4 max-w-2xl font-serif text-xl text-ink/70">{t("booksDek")}</p>
+
+      {books.length === 0 && <p className="py-16 font-serif text-xl text-ink/60">{t("noBooks")}</p>}
+
+      <div className="mt-10 grid gap-8 sm:grid-cols-2 lg:grid-cols-3">{free.map(card)}</div>
+      {gated && rest.length > 0 && (crawler ? (
+        <div className="signin-gated mt-8 grid gap-8 sm:grid-cols-2 lg:grid-cols-3">{rest.map(card)}</div>
+      ) : (
+        <div className="signin-gated mt-8">
+          <SignInGate
+            next="/books" googleEnabled={!!process.env.GOOGLE_CLIENT_ID}
+            labels={{ kicker: t("gateKicker"), title: t("gateBooksTitle"), text: t("gateBooksText"), google: t("continueGoogle"), email: t("gateEmail"), note: t("gateNote"), perks: t("gatePerks") }}
+            preview={<div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-3">{rest.slice(0, 3).map(card)}</div>}
+          />
+        </div>
+      ))}
 
       <p className="mt-16 border-t border-ink/15 pt-4 font-mono text-[11px] uppercase tracking-widest text-ink/50">{t("affiliateNote")}</p>
     </div>
