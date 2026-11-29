@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { getI18n } from "@/lib/i18n/server";
 import { localizePosts } from "@/lib/localize";
 import { GridCard } from "@/components/Cards";
+import { recordEvent } from "@/lib/visitor-events";
 
 export const metadata = { title: "Search", robots: { index: false, follow: true } };
 
@@ -14,6 +15,8 @@ export default async function Search({ searchParams }: { searchParams: Promise<{
         include: { category: true }, orderBy: { publishedAt: "desc" }, take: 30,
       })
     : [];
+  // What readers search for (and whether we had it) feeds the daily visitor-insights report.
+  if (q) await recordEvent({ kind: "search", detail: `${q.slice(0, 200)} → ${found.length}`, path: "/search" });
   const posts = await localizePosts(locale, found);
   return (
     <div className="mx-auto max-w-7xl px-4 py-10">
