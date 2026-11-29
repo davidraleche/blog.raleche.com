@@ -21,7 +21,9 @@ export async function POST(req: Request) {
   if (!body?.subject || !body.html || body.html.length > 200_000) return Response.json({ error: "subject and html required" }, { status: 400 });
   const subject = `[RALECHE] ${body.subject.replace(/^\[RALECHE\]\s*/i, "").slice(0, 150)}`;
   const value = JSON.stringify({ at: new Date().toISOString(), subject, html: body.html });
-  await db.setting.upsert({ where: { key: "insights:last" }, create: { key: "insights:last", value }, update: { value } });
+  // Kept as the latest report and under its day (Eastern time) so /admin/insights can show past ones.
+  const day = new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+  for (const key of ["insights:last", `insights:${day}`]) await db.setting.upsert({ where: { key }, create: { key, value }, update: { value } });
   const sent = await sendEmail(adminEmail(), subject, body.html);
   return Response.json({ sent, to: "admin" }, { status: sent ? 200 : 502 });
 }
