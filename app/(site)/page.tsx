@@ -11,6 +11,7 @@ import { getSpeakerQuotes } from "@/lib/quotes";
 import { translateMany } from "@/lib/translate";
 import { personSlug } from "@/lib/people";
 import { QuizTeaser, QuoteGuess } from "@/components/HomeTeasers";
+import { GoogleG } from "@/components/GoogleG";
 
 export const metadata = { alternates: { canonical: "/" }, openGraph: { url: "/" } };
 
@@ -95,8 +96,8 @@ export default async function Home() {
           {!user && (
             <p className="mt-3 flex flex-wrap items-center gap-2 font-mono text-[11px] uppercase tracking-widest text-ink/60">
               {t("heroOr")}
-              <a href="/api/auth/google?next=/" className="inline-flex items-center gap-2 rounded-full border-2 border-ink px-3 py-1 font-bold text-ink hover:bg-ink hover:text-white">
-                <svg aria-hidden viewBox="0 0 24 24" className="h-3.5 w-3.5"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.7z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3a7.2 7.2 0 0 1-10.8-3.8H1.3v3.1A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.3 14.3a7.2 7.2 0 0 1 0-4.6V6.6H1.3a12 12 0 0 0 0 10.8z"/><path fill="#EA4335" d="M12 4.8c1.8 0 3.4.6 4.6 1.8l3.4-3.4A12 12 0 0 0 1.3 6.6l4 3.1A7.2 7.2 0 0 1 12 4.8z"/></svg>
+              <a href="/api/auth/google?next=/" className="inline-flex items-center gap-2 rounded-full border-2 border-ink bg-white px-3 py-1 font-bold normal-case tracking-normal text-ink hover:bg-ink/5">
+                <GoogleG className="h-3.5 w-3.5" />
                 {t("heroGoogle")}
               </a>
             </p>
@@ -168,7 +169,7 @@ export default async function Home() {
             </ul>
           </div>
           <div className="flex flex-col gap-2">
-            <a href="/api/auth/google?next=/" className="btn-dark text-center">{t("heroGoogle")}</a>
+            <a href="/api/auth/google?next=/" className="flex items-center justify-center gap-3 border-2 border-ink bg-white font-sans font-semibold text-ink transition hover:bg-ink/5 py-2.5"><GoogleG />{t("heroGoogle")}</a>
             <Link href="/signin" className="btn border-2 border-ink bg-white text-center hover:bg-ink hover:text-white">{t("joinFree")}</Link>
           </div>
         </section>

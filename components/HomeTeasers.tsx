@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { trackEvent } from "@/lib/track-client";
+import { GoogleG } from "./GoogleG";
 
 type L = Record<string, string>;
 const card = "flex h-full flex-col border-[3px] border-ink bg-white p-5 shadow-[6px_6px_0_#111] sm:p-6";
@@ -38,7 +39,7 @@ export function QuizTeaser({ q, options, answer, slug, title, signedIn, labels }
             <>
               <p className="mt-1 font-serif text-base text-ink/70">{labels.signInDek}</p>
               <div className="mt-3 flex flex-wrap gap-2">
-                <a href={`/api/auth/google?next=${encodeURIComponent(quizUrl)}`} className="btn-dark">{labels.google}</a>
+                <a href={`/api/auth/google?next=${encodeURIComponent(quizUrl)}`} className="flex items-center justify-center gap-3 border-2 border-ink bg-white font-sans font-semibold text-ink transition hover:bg-ink/5 px-4 py-2 text-sm"><GoogleG className="h-4 w-4" />{labels.google}</a>
                 <Link href={`/signin?next=${encodeURIComponent(quizUrl)}`} className="btn border-2 border-ink hover:bg-ink hover:text-white">{labels.email}</Link>
               </div>
             </>
