@@ -16,7 +16,7 @@ export default async function Search({ searchParams }: { searchParams: Promise<{
       })
     : [];
   // What readers search for (and whether we had it) feeds the daily visitor-insights report.
-  if (q) await recordEvent({ kind: "search", detail: `${q.slice(0, 200)} → ${found.length}`, path: "/search" });
+  if (q) await recordEvent({ kind: "search", detail: `${q.slice(0, 200)} → ${found.length}`, path: "/search", firstPage: true });
   const posts = await localizePosts(locale, found);
   return (
     <div className="mx-auto max-w-7xl px-4 py-10">

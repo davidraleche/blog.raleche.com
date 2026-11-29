@@ -19,7 +19,7 @@ export async function visitorInsights(hours = 24) {
   const start = new Date(end.getTime() - hours * H);
   const weekStart = new Date(end.getTime() - 7 * 24 * H);
 
-  const [views, events, newUsers, newSubscribers, activities, newSubs, weekViews, weekUsers] = await Promise.all([
+  const [allViews, events, newUsers, newSubscribers, activities, newSubs, weekViews, weekUsers] = await Promise.all([
     db.pageView.findMany({
       where: { createdAt: { gte: start, lt: end } },
       orderBy: { createdAt: "asc" },
@@ -33,6 +33,18 @@ export async function visitorInsights(hours = 24) {
     db.pageView.findMany({ where: { createdAt: { gte: weekStart, lt: end } }, select: { visitorId: true, sessionId: true, createdAt: true } }),
     db.user.findMany({ where: { createdAt: { gte: weekStart, lt: end }, role: { not: "ADMIN" } }, select: { createdAt: true } }),
   ]);
+
+  // Visits that look automated (link scanners, headless browsers): a single page, opened directly with no referrer
+  // or source, and no time reported when leaving. Counted apart so they don't distort what real readers do.
+  const bySession = new Map<string, typeof allViews>();
+  for (const v of allViews) (bySession.get(v.sessionId) ?? bySession.set(v.sessionId, []).get(v.sessionId)!).push(v);
+  const automated = new Map<string, number>();
+  for (const [, ss] of bySession) {
+    const v = ss[0];
+    if (ss.length === 1 && v.seconds === 0 && !v.referrer && !v.source && !v.userId) automated.set(v.path, (automated.get(v.path) ?? 0) + 1);
+  }
+  const autoSessions = new Set([...bySession].filter(([, ss]) => ss.length === 1 && ss[0].seconds === 0 && !ss[0].referrer && !ss[0].source && !ss[0].userId).map(([id]) => id));
+  const views = allViews.filter((v) => !autoSessions.has(v.sessionId));
 
   // A readable name for each path (the page title seen most recently).
   const titles = new Map<string, string>();
@@ -149,6 +161,7 @@ export async function visitorInsights(hours = 24) {
 
   return {
     window: { from: start.toISOString(), to: end.toISOString(), hours },
+    likelyAutomated: { visits: autoSessions.size, note: "single-page visits opened directly with no referrer and no time on page; left out of every other number here", byPage: top(automated, 10, (n) => n).map(([p, n]) => ({ path: p, visits: n })) },
     totals: {
       visitors: visitors.size,
       newVisitors: visitors.size - [...visitors].filter((v) => returning.has(v)).length,

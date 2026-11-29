@@ -66,7 +66,9 @@ export default async function Insights({ searchParams }: { searchParams: Promise
         )}
       </Panel>
 
-      <div className="flex items-center gap-2"><span className="term-label">Live numbers</span>{tab(24, "Last 24h")}{tab(168, "Last 7 days")}</div>
+      <div className="flex flex-wrap items-center gap-2"><span className="term-label">Live numbers</span>{tab(24, "Last 24h")}{tab(168, "Last 7 days")}
+        <span className="font-mono text-[11px] text-terminal-dim" title={d.likelyAutomated.byPage.map((p) => `${p.path}: ${p.visits}`).join("\n")}>· {d.likelyAutomated.visits} likely automated visits left out (one page, no referrer, no time on page)</span>
+      </div>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <Stat label="Visitors" value={String(t.visitors)} sub={`${t.newVisitors} new`} />
