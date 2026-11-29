@@ -1,5 +1,5 @@
 export function Logo({ text = "RALECHE", size = "lg" }: { text?: string; size?: "sm" | "lg" }) {
-  const box = size === "lg" ? "h-11 w-9 text-[34px] sm:h-14 sm:w-11 sm:text-[44px]" : "h-7 w-6 text-[22px]";
+  const box = size === "lg" ? "h-11 w-9 text-[34px] sm:h-14 sm:w-11 sm:text-[44px]" : "h-6 w-5 text-[18px] sm:h-7 sm:w-6 sm:text-[22px]";
   return (
     <span className="inline-flex select-none" aria-label={text}>
       {text.split("").map((c, i) => (

@@ -11,6 +11,7 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
       <Header />
       <main>{children}</main>
       <Footer />
+      <div aria-hidden className="h-16 md:hidden" />
       <VisitBeacon />
       <QuoteWheelSlot />
     </>

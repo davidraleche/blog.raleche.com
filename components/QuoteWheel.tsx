@@ -242,7 +242,7 @@ export function QuoteWheelButton({ quotes, labels, buttonLabel }: { quotes: Spea
       {!open && (
         <button
           onClick={() => setOpen(true)}
-          className="fixed bottom-4 right-4 z-40 flex items-center gap-2 border-[3px] border-ink bg-terminal-amber px-4 py-2 font-mono text-[11px] font-bold uppercase tracking-widest text-ink shadow-[4px_4px_0_#111] transition hover:-translate-y-0.5"
+          className="fixed bottom-20 right-4 md:bottom-4 z-40 flex items-center gap-2 border-[3px] border-ink bg-terminal-amber px-4 py-2 font-mono text-[11px] font-bold uppercase tracking-widest text-ink shadow-[4px_4px_0_#111] transition hover:-translate-y-0.5"
         >
           <span aria-hidden className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-ink border-t-accent" />
           {buttonLabel}

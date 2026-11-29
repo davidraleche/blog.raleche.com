@@ -23,7 +23,7 @@ const chip = "border border-ink/30 px-3 py-1 font-mono text-[11px] uppercase tra
 export default async function Explore() {
   const { locale, t } = await getI18n();
   const published = { status: "published", publishedAt: { lte: new Date() } };
-  const [tags, speakers, hosts, vocabRows, vocabCount, quotes, books] = await Promise.all([
+  const [tags, speakers, hosts, vocabRows, vocabCount, quotes, books, storyCount, memoCount] = await Promise.all([
     tagIndex(),
     db.post.groupBy({ by: ["speaker"], where: { ...published, speaker: { not: null } }, _count: true }),
     db.post.groupBy({ by: ["host"], where: { ...published, host: { not: null } }, _count: true }),
@@ -34,6 +34,8 @@ export default async function Explore() {
       where: { mentions: { some: { post: { status: "published" } } } },
       select: { title: true, author: true, coverUrl: true, _count: { select: { mentions: true } } },
     }),
+    db.post.count({ where: published }),
+    db.memo.count({ where: { active: true } }).catch(() => 0),
   ]);
 
   const topics = [...tags.entries()].sort((a, b) => b[1].count - a[1].count || a[1].name.localeCompare(b[1].name));
@@ -61,13 +63,18 @@ export default async function Explore() {
 
   books.sort((a, b) => b._count.mentions - a._count.mentions || a.title.localeCompare(b.title));
 
-  const sections = [
-    { id: "topics", label: t("exploreTopics"), n: topics.length },
-    { id: "speakers", label: t("speakers"), n: speakerList.length },
-    { id: "hosts", label: t("hosts"), n: hostList.length },
-    { id: "vocabulary", label: t("vocabTitle"), n: vocabCount },
-    { id: "quotes", label: t("quotesNav"), n: quotes.length },
-    { id: "books", label: t("books"), n: books.length },
+  // Every way into the site, since the header only has Home and Explore: sections on this page, then the other pages.
+  const tiles: { href: string; label: string; value: string; hot?: boolean }[] = [
+    { href: "/blog", label: t("exploreAllStories"), value: storyCount.toLocaleString() },
+    { href: "#topics", label: t("exploreTopics"), value: topics.length.toLocaleString() },
+    { href: "#speakers", label: t("speakers"), value: speakerList.length.toLocaleString() },
+    { href: "#hosts", label: t("hosts"), value: hostList.length.toLocaleString() },
+    { href: "#vocabulary", label: t("vocabTitle"), value: vocabCount.toLocaleString() },
+    { href: "#quotes", label: t("quotesNav"), value: quotes.length.toLocaleString() },
+    { href: "#books", label: t("books"), value: books.length.toLocaleString() },
+    { href: "/memos", label: t("memoNavShort"), value: memoCount ? memoCount.toLocaleString() : "→" },
+    { href: "/play", label: t("exploreGames"), value: "3" },
+    { href: "/surprise", label: t("exploreSurprise"), value: "?", hot: true },
   ];
 
   return (
@@ -75,11 +82,12 @@ export default async function Explore() {
       <h1 className="hed border-b-[3px] border-ink pb-4 text-7xl sm:text-9xl">{t("exploreTitle")}</h1>
       <p className="mt-4 max-w-2xl font-serif text-xl text-ink/70">{t("exploreDek")}</p>
 
-      <nav aria-label={t("exploreTitle")} className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        {sections.map((s) => (
-          <a key={s.id} href={`#${s.id}`} className="border-[3px] border-ink bg-white px-4 py-3 shadow-[4px_4px_0_#111] transition hover:-translate-y-0.5 hover:bg-terminal-amber hover:shadow-[6px_6px_0_#111]">
+      <nav aria-label={t("exploreTitle")} className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        {tiles.map((s) => (
+          <a key={s.href} href={s.href} className={`border-[3px] border-ink px-4 py-3 shadow-[4px_4px_0_#111] transition hover:-translate-y-0.5 hover:shadow-[6px_6px_0_#111] ${s.hot ? "bg-terminal-amber hover:bg-ink hover:text-terminal-amber" : "bg-white hover:bg-terminal-amber"}`}>
             <span className="block font-mono text-[11px] font-bold uppercase tracking-[0.15em]">{s.label}</span>
-            <span className="mt-1 block font-display text-3xl font-extrabold">{s.n.toLocaleString()}</span>
+            <span className="mt-1 block font-display text-3xl font-extrabold">{s.value}</span>
+            {s.hot && <span className="block font-mono text-[10px] uppercase tracking-widest opacity-70">{t("exploreSurpriseDek")}</span>}
           </a>
         ))}
       </nav>
