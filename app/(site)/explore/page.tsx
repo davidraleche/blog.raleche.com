@@ -73,7 +73,7 @@ export default async function Explore() {
     { href: "#quotes", label: t("quotesNav"), value: quotes.length.toLocaleString() },
     { href: "#books", label: t("books"), value: books.length.toLocaleString() },
     { href: "/memos", label: t("memoNavShort"), value: memoCount ? memoCount.toLocaleString() : "→" },
-    { href: "/play", label: t("exploreGames"), value: "3" },
+    { href: "/play", label: `${t("dailySpin")} · ${t("exploreGames")}`, value: "3" },
     { href: "/surprise", label: t("exploreSurprise"), value: "?", hot: true },
   ];
 
