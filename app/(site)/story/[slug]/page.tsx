@@ -29,6 +29,7 @@ import { localizePosts } from "@/lib/localize";
 import { translateHtml, translateMany } from "@/lib/translate";
 import { GridCard } from "@/components/Cards";
 import { NewsletterForm } from "@/components/NewsletterForm";
+import { NewsletterPopup } from "@/components/NewsletterPopup";
 import { AdSlot } from "@/components/Ads";
 import { personSlug } from "@/lib/people";
 import { ViewPing } from "./ViewPing";
@@ -181,6 +182,11 @@ export default async function Story({ params, searchParams }: Props) {
     member && raw.executiveSummary ? translateHtml(contentLocale, renderMarkdown(raw.executiveSummary)) : Promise.resolve(""),
   ]);
 
+  // Readers already on the newsletter list never get the signup pop-up.
+  const isSubscriber = user?.email
+    ? (await db.subscriber.findUnique({ where: { email: user.email.toLowerCase() }, select: { status: true } }))?.status === "subscribed"
+    : false;
+
   const readerBlocks = (
     <>
         {raw.status === "published" && (
@@ -190,6 +196,11 @@ export default async function Story({ params, searchParams }: Props) {
           </div>
         )}
         <StoryBooks books={bookMentions} people={personMentions} tag={affiliateTag} labels={bookLabels} className="mb-10" />
+        <div className="mb-10 border-y-[3px] border-ink py-8">
+          <p className="hed text-3xl">{t("getTheBriefing")}</p>
+          <p className="mb-4 mt-1 font-serif text-ink/70">{t("briefingInbox")}</p>
+          <NewsletterForm source={`story:${raw.slug}`} />
+        </div>
         <StoryVocab terms={vocabTerms} labels={vocabLabels} className="mb-10" />
         {user && !member && raw.executiveSummary && (sp.topup === "quiz" || sp.topup === "summary") && (
           <TopUpDialog packs={topUpPacks()} balance={user.tokenBalance} cost={UNLOCK_COST} next={`/story/${raw.slug}`} then={`unlock:${raw.id}:${sp.topup}`} labels={topUpLabels(t)} />
@@ -212,6 +223,7 @@ export default async function Story({ params, searchParams }: Props) {
   return (
     <article>
       <ViewPing postId={post.id} />
+      {raw.status === "published" && <NewsletterPopup source={`popup:${raw.slug}`} subscribed={isSubscriber} />}
       {raw.status === "published" && <JsonLd data={articleJsonLd(raw)} />}
       <header id="story" className="mx-auto max-w-4xl scroll-mt-4 px-4 pt-10 text-center">
         {post.category && <Link href={`/category/${post.category.slug}`} className="kicker hover:underline">{post.category.name}</Link>}
@@ -371,11 +383,6 @@ export default async function Story({ params, searchParams }: Props) {
           </>
         )}
 
-        <div className="mt-12 border-y-[3px] border-ink py-8">
-          <p className="hed text-3xl">{t("getTheBriefing")}</p>
-          <p className="mb-4 mt-1 font-serif text-ink/70">{t("briefingInbox")}</p>
-          <NewsletterForm source={`story:${post.slug}`} />
-        </div>
       </div>
 
       {related.length > 0 && (

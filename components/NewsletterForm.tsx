@@ -1,12 +1,22 @@
 "use client";
-import { useActionState } from "react";
+import { useActionState, useEffect } from "react";
 import { subscribeNewsletter } from "@/app/actions/newsletter";
 import { useT } from "./I18nProvider";
 import { BotTrap } from "./BotTrap";
 
-export function NewsletterForm({ dark = false, source = "site", compact = false }: { dark?: boolean; source?: string; compact?: boolean }) {
+/** Set in the browser once this visitor subscribes, so the newsletter pop-up stops asking. */
+export const NL_SUBSCRIBED_KEY = "nl-subscribed";
+
+export function NewsletterForm({ dark = false, source = "site", compact = false, onSuccess }: { dark?: boolean; source?: string; compact?: boolean; onSuccess?: () => void }) {
   const t = useT();
   const [state, action, pending] = useActionState(subscribeNewsletter, null);
+  const ok = !!state?.ok;
+  useEffect(() => {
+    if (!ok) return;
+    try { localStorage.setItem(NL_SUBSCRIBED_KEY, "1"); } catch {}
+    onSuccess?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ok]);
   if (state?.ok) return <p className={`font-mono text-sm ${dark ? "text-terminal-up" : "text-green-700"}`}>✓ {state.message}</p>;
   return (
     <form action={action} className={`relative flex gap-2 ${compact ? "flex-row" : "flex-col sm:flex-row"}`}>
