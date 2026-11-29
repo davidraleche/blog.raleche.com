@@ -1,9 +1,10 @@
+import type { ReactNode } from "react";
 import { VOCAB_CATEGORIES } from "@/lib/vocab";
 
 type Term = { id: string; term: string; definition: string; category: string; who: string; quote: string };
 
 /** The interview's vocabulary, grouped by kind: each word with its meaning and who used it. */
-export function StoryVocab({ terms, labels, className = "mt-12" }: { terms: Term[]; labels: Record<string, string>; className?: string }) {
+export function StoryVocab({ terms, labels, className = "mt-12", more }: { terms: Term[]; labels: Record<string, string>; className?: string; more?: ReactNode }) {
   if (!terms.length) return null;
   const groups = VOCAB_CATEGORIES.map((c) => [c, terms.filter((t) => t.category === c)] as const).filter(([, list]) => list.length);
   return (
@@ -30,6 +31,7 @@ export function StoryVocab({ terms, labels, className = "mt-12" }: { terms: Term
           </dl>
         </div>
       ))}
+      {more}
     </section>
   );
 }

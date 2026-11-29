@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { BookCover } from "./BookCover";
 import { amazonUrl } from "@/lib/books";
 import { AmazonButton } from "./AmazonButton";
@@ -7,7 +8,7 @@ type Book = { id: string; slug: string; title: string; author: string; asin: str
 type BookMention = { id: string; who: string; relation: string; note: string; book: Book };
 type PersonMention = { id: string; name: string; who: string; stance: string; note: string };
 
-export function StoryBooks({ books, people, tag, labels, className = "mt-12" }: { books: BookMention[]; people: PersonMention[]; tag: string | null; labels: Record<string, string>; className?: string }) {
+export function StoryBooks({ books, people, tag, labels, className = "mt-12", more }: { books: BookMention[]; people: PersonMention[]; tag: string | null; labels: Record<string, string>; className?: string; more?: ReactNode }) {
   if (!books.length && !people.length) return null;
   const admired = people.filter((p) => p.stance === "admires");
   const criticized = people.filter((p) => p.stance === "criticizes");
@@ -50,6 +51,7 @@ export function StoryBooks({ books, people, tag, labels, className = "mt-12" }: 
           )}
         </div>
       )}
+      {more}
       {books.length > 0 && <p className="border-t border-ink/10 px-5 py-2 font-mono text-[9px] uppercase tracking-widest text-ink/40">{labels.affiliateNote}</p>}
     </section>
   );

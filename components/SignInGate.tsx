@@ -33,3 +33,22 @@ export function SignInGate({ next, labels, preview, googleEnabled = true }: { ne
     </section>
   );
 }
+
+/** Smaller wall for a box inside a story (its books, its vocabulary): a blurred peek at what's hidden and two sign-in buttons. */
+export function CompactGate({ next, title, labels, preview, googleEnabled = true }: { next: string; title: string; labels: Pick<GateLabels, "kicker" | "google" | "email" | "note">; preview: ReactNode; googleEnabled?: boolean }) {
+  const back = encodeURIComponent(next);
+  return (
+    <div className="signin-gate relative border-t border-ink/10">
+      <div aria-hidden className="pointer-events-none max-h-32 select-none overflow-hidden px-5 pt-3 blur-[4px] [mask-image:linear-gradient(to_bottom,black_20%,transparent)]">{preview}</div>
+      <div className="relative -mt-16 bg-white/95 px-5 pb-5 pt-2 text-center">
+        <p className="inline-block bg-terminal-amber px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-[0.2em]">{labels.kicker}</p>
+        <p className="mt-2 font-display text-xl font-extrabold leading-tight">{title}</p>
+        <div className="mx-auto mt-3 flex max-w-sm flex-col gap-2 sm:flex-row">
+          {googleEnabled && <a href={`/api/auth/google?next=${back}`} className="flex-1 border-2 border-ink bg-ink py-2 font-sans text-sm font-semibold text-white hover:bg-white hover:text-ink">{labels.google}</a>}
+          <Link href={`/signin?next=${back}`} className="flex-1 border-2 border-ink py-2 font-mono text-[11px] font-bold uppercase tracking-widest hover:bg-terminal-amber">{labels.email}</Link>
+        </div>
+        <p className="mt-2 font-mono text-[10px] uppercase tracking-widest text-ink/50">{labels.note}</p>
+      </div>
+    </div>
+  );
+}

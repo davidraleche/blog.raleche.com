@@ -5,7 +5,8 @@ import { db } from "@/lib/db";
 import { getUser, canReadSummaries } from "@/lib/auth";
 import { renderMarkdown } from "@/lib/markdown";
 import { readerGate, halveMarkdown, teaserOf } from "@/lib/gate";
-import { SignInGate } from "@/components/SignInGate";
+import { balanceHtml } from "@/lib/balance-html";
+import { SignInGate, CompactGate } from "@/components/SignInGate";
 import { storyVideo } from "@/lib/youtube";
 import { hasTranscript } from "@/lib/transcript";
 import { unlockSummary, deleteOwnComment, reportComment } from "@/app/actions/tokens";
@@ -182,18 +183,36 @@ export default async function Story({ params, searchParams }: Props) {
   // Only translate the summary for readers who can see it.
   // Split the article right after its "The short version" section; the reader blocks go there.
   const split = splitAfterShortVersion(freeBody);
-  const [[post, ...related], bodyHtml, restHtml, summaryHtml, gatedHtml] = await Promise.all([
+  const [[post, ...related], bodyHtmlRaw, restHtmlRaw, summaryHtml, gatedHtmlRaw] = await Promise.all([
     localizePosts(locale, [raw, ...rawRelated]),
     translateHtml(contentLocale, renderMarkdown(split ? split[0] : freeBody)),
     split ? translateHtml(contentLocale, renderMarkdown(split[1])) : Promise.resolve(""),
     member && raw.executiveSummary ? translateHtml(contentLocale, renderMarkdown(raw.executiveSummary)) : Promise.resolve(""),
     gated && gatedBody ? translateHtml(contentLocale, renderMarkdown(crawler ? gatedBody : teaserOf(gatedBody))) : Promise.resolve(""),
   ]);
+  const [bodyHtml, restHtml, gatedHtml] = [bodyHtmlRaw, restHtmlRaw, gatedHtmlRaw].map(balanceHtml);
 
   // Readers already on the newsletter list never get the signup pop-up.
   const isSubscriber = user?.email
     ? (await db.subscriber.findUnique({ where: { email: user.email.toLowerCase() }, select: { status: true } }))?.status === "subscribed"
     : false;
+
+  // The story's books and vocabulary boxes: signed-out readers see half of each, the rest needs a free sign-in (crawlers see all).
+  const boxGate = !user && raw.status === "published" && !crawler;
+  const cut = <T,>(a: T[]) => (boxGate ? Math.ceil(a.length / 2) : a.length);
+  const [shownVocab, hiddenVocab] = [vocabTerms.slice(0, cut(vocabTerms)), vocabTerms.slice(cut(vocabTerms))];
+  const [shownBooks, hiddenBooks] = [bookMentions.slice(0, cut(bookMentions)), bookMentions.slice(cut(bookMentions))];
+  const [shownPeople, hiddenPeople] = [personMentions.slice(0, cut(personMentions)), personMentions.slice(cut(personMentions))];
+  const boxGateLabels = { kicker: t("gateKicker"), google: t("continueGoogle"), email: t("gateEmail"), note: t("gateNote") };
+  const googleEnabled = !!process.env.GOOGLE_CLIENT_ID;
+  const vocabMore = hiddenVocab.length > 0 && (
+    <CompactGate next={`/story/${raw.slug}#vocabulary`} title={t("gateMoreWords", { n: hiddenVocab.length })} labels={boxGateLabels} googleEnabled={googleEnabled}
+      preview={<ul className="space-y-2 font-display text-lg font-bold">{hiddenVocab.slice(0, 3).map((v) => <li key={v.id}>{v.term}</li>)}</ul>} />
+  );
+  const booksMore = hiddenBooks.length + hiddenPeople.length > 0 && (
+    <CompactGate next={`/story/${raw.slug}#books`} title={t("gateMoreBooks", { n: hiddenBooks.length + hiddenPeople.length })} labels={boxGateLabels} googleEnabled={googleEnabled}
+      preview={<ul className="space-y-2 font-display text-lg font-bold">{[...hiddenBooks.map((b) => ({ id: b.id, label: b.book.title })), ...hiddenPeople.map((p) => ({ id: p.id, label: p.name }))].slice(0, 3).map((x) => <li key={x.id}>{x.label}</li>)}</ul>} />
+  );
 
   const readerBlocks = (
     <>
@@ -203,13 +222,13 @@ export default async function Story({ params, searchParams }: Props) {
             <PersonRating kind="story" name={raw.slug} {...ratingFor("story", raw.slug)} signedIn={!!user} back={`/story/${raw.slug}#rate`} reward={PARTICIPATION_REWARD} labels={storyRatingLabels} size="md" />
           </div>
         )}
-        <StoryBooks books={bookMentions} people={personMentions} tag={affiliateTag} labels={bookLabels} className="mb-10" />
+        <StoryBooks books={shownBooks} people={shownPeople} tag={affiliateTag} labels={bookLabels} className="mb-10" more={booksMore} />
         <div className="mb-10 border-y-[3px] border-ink py-8">
           <p className="hed text-3xl">{t("getTheBriefing")}</p>
           <p className="mb-4 mt-1 font-serif text-ink/70">{t("briefingInbox")}</p>
           <NewsletterForm source={`story:${raw.slug}`} />
         </div>
-        <StoryVocab terms={vocabTerms} labels={vocabLabels} className="mb-10" />
+        <StoryVocab terms={shownVocab} labels={vocabLabels} className="mb-10" more={vocabMore} />
         {user && !member && raw.executiveSummary && (sp.topup === "quiz" || sp.topup === "summary") && (
           <TopUpDialog packs={topUpPacks()} balance={user.tokenBalance} cost={UNLOCK_COST} next={`/story/${raw.slug}`} then={`unlock:${raw.id}:${sp.topup}`} labels={topUpLabels(t)} />
         )}
@@ -294,7 +313,7 @@ export default async function Story({ params, searchParams }: Props) {
             <SignInGate
               next={`/story/${raw.slug}`} googleEnabled={!!process.env.GOOGLE_CLIENT_ID}
               labels={{ kicker: t("gateKicker"), title: t("gateTitle"), text: t("gateText"), google: t("continueGoogle"), email: t("gateEmail"), note: t("gateNote"), perks: t("gatePerks") }}
-              preview={<div className="prose-article" dangerouslySetInnerHTML={{ __html: gatedHtml }} />}
+              preview={<div className="prose-article">{htmlToParagraphs(gatedHtml).map((x, i) => <p key={i}>{x}</p>)}</div>}
             />
           </div>
         ))}
@@ -475,4 +494,13 @@ function splitAfterShortVersion(md: string): [string, string] | null {
   const next = /^##\s/m.exec(md.slice(after));
   if (!next) return null;
   return [md.slice(0, after + next.index), md.slice(after + next.index)];
+}
+
+/** Plain-text paragraphs from (machine-translated) HTML, for the blurred preview: translation can return unbalanced tags, which would break hydration. */
+function htmlToParagraphs(h: string) {
+  const ent: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+  return h
+    .split(/<\/(?:p|h\d|li|blockquote)>/i)
+    .map((x) => x.replace(/<[^>]+>/g, "").replace(/&(#\d+|\w+);/g, (m, e: string) => (e[0] === "#" ? String.fromCharCode(Number(e.slice(1))) : ent[e] ?? m)).trim())
+    .filter(Boolean);
 }
