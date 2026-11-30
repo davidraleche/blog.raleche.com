@@ -42,6 +42,8 @@ import { topUpLabels, topUpPacks } from "@/lib/topup";
 import { JsonLd, articleJsonLd } from "@/lib/seo";
 import { tagIndex, tagSlug, splitTags } from "@/lib/tags";
 import { StoryJump } from "@/components/StoryJump";
+import { StoryOffers } from "@/components/StoryOffers";
+import { loadOffers, refreshOfferPrices } from "@/lib/offers";
 
 type Props = { params: Promise<{ slug: string }>; searchParams?: Promise<{ unlocked?: string; topup?: string }> };
 
@@ -192,6 +194,17 @@ export default async function Story({ params, searchParams }: Props) {
   ]);
   const [bodyHtml, restHtml, gatedHtml] = [bodyHtmlRaw, restHtmlRaw, gatedHtmlRaw].map(balanceHtml);
 
+  // "Put this to work": services matched by the Tech Team Strategy advisor agent. Shown to readers once switched on
+  // (Setting offersLive), always to the admin as a preview. Prices and links are refreshed from the agent once a day.
+  const isAdmin = user?.role === "ADMIN";
+  const [savedOffers, offersLive] = await Promise.all([
+    raw.status === "published" ? loadOffers(raw.slug).catch(() => null) : null,
+    db.setting.findUnique({ where: { key: "offersLive" } }).then((r) => r?.value === "1").catch(() => false),
+  ]);
+  const offers = savedOffers && (offersLive || isAdmin) ? savedOffers.services : [];
+  if (offers.length) after(() => refreshOfferPrices(raw.slug).catch(() => {}));
+  const offerWhys = offers.length ? await translateMany(contentLocale, offers.map((o) => o.why)).catch(() => offers.map((o) => o.why)) : [];
+
   // Readers already on the newsletter list never get the signup pop-up.
   const isSubscriber = user?.email
     ? (await db.subscriber.findUnique({ where: { email: user.email.toLowerCase() }, select: { status: true } }))?.status === "subscribed"
@@ -332,6 +345,9 @@ export default async function Story({ params, searchParams }: Props) {
             {user && <p className="mt-2 font-mono text-[11px] uppercase tracking-widest text-ink/60">{t("youHaveTokens", { n: user.tokenBalance })} · <Link href="/store" className="text-accent underline">{t("getTokens")}</Link></p>}
           </div>
         )}
+
+        <StoryOffers offers={offers} whys={offerWhys} slug={raw.slug} preview={!offersLive}
+          labels={{ kicker: t("offersKicker"), title: t("offersTitle"), from: t("offersFrom"), see: t("offersSee"), quote: t("offersQuote") }} />
 
         {transcriptAvailable && (
           <section id="transcript" className="mt-12 scroll-mt-24 border-[3px] border-ink p-6">

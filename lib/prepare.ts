@@ -9,8 +9,9 @@ import { saveMentions, loadMentions, type Mentions } from "./books";
 import { extractVocab } from "./vocab-ai";
 import { writeExecutiveSummary } from "./summary-ai";
 import { saveVocab, loadVocab, mergeVocab } from "./vocab";
+import { loadOffers, matchOffers } from "./offers";
 
-export type PrepareReport = { slug: string; quiz: "created" | "kept" | "fixed" | "missing"; answersInSummary: boolean | null; languages: Locale[]; books?: number; vocab?: number; summaryWords?: number; note?: string };
+export type PrepareReport = { slug: string; quiz: "created" | "kept" | "fixed" | "missing"; answersInSummary: boolean | null; languages: Locale[]; books?: number; vocab?: number; summaryWords?: number; offers?: number; note?: string };
 
 const OTHER = LOCALES.filter((l): l is Exclude<Locale, "en"> => l !== "en");
 
@@ -28,8 +29,8 @@ function mergeMentions(old: Mentions, add: Mentions): Mentions {
   return { books, people };
 }
 
-export async function prepareStory(postId: string, opts: { recheck?: boolean; rescanBooks?: boolean; rescanVocab?: boolean; rewriteSummary?: boolean } = {}): Promise<PrepareReport> {
-  const post = await db.post.findUnique({ where: { id: postId }, select: { id: true, slug: true, title: true, dek: true, body: true, executiveSummary: true, status: true, englishOnly: true, mentionsAt: true, vocabAt: true, summaryAt: true, speaker: true, host: true, show: true } });
+export async function prepareStory(postId: string, opts: { recheck?: boolean; rescanBooks?: boolean; rescanVocab?: boolean; rewriteSummary?: boolean; rematchOffers?: boolean } = {}): Promise<PrepareReport> {
+  const post = await db.post.findUnique({ where: { id: postId }, select: { id: true, slug: true, title: true, dek: true, tags: true, body: true, executiveSummary: true, status: true, englishOnly: true, mentionsAt: true, vocabAt: true, summaryAt: true, speaker: true, host: true, show: true } });
   if (!post || post.status !== "published") return { slug: post?.slug ?? postId, quiz: "missing", answersInSummary: null, languages: [], note: "not published" };
   const summary = post.executiveSummary || post.body;
   const report: PrepareReport = { slug: post.slug, quiz: "missing", answersInSummary: null, languages: [] };
@@ -98,6 +99,15 @@ export async function prepareStory(postId: string, opts: { recheck?: boolean; re
     }
   }
 
+  // 1c. "Put this to work": the Tech Team Strategy services that fit the story, from its advisor agent (A2A). Never blocks publishing.
+  if (opts.rematchOffers || !(await loadOffers(post.slug))) {
+    try {
+      report.offers = (await matchOffers(post)).length;
+    } catch (e) {
+      console.error(`[prepare] offers for ${post.slug}: ${(e as Error).message.slice(0, 200)}`);
+    }
+  }
+
   // 2. Translations: same strings the story page asks for, so readers get them straight from the cache.
   const summaryHtml = post.executiveSummary ? renderMarkdown(post.executiveSummary) : "";
   const quizTexts = quiz ? quiz.flatMap((q) => [q.q, ...q.options]) : [];
@@ -115,7 +125,7 @@ export async function prepareStory(postId: string, opts: { recheck?: boolean; re
 }
 
 /** Prepares several stories one after another (kept sequential to stay inside API limits). */
-export async function prepareStories(ids: string[], opts: { recheck?: boolean; rescanBooks?: boolean; rescanVocab?: boolean; rewriteSummary?: boolean } = {}) {
+export async function prepareStories(ids: string[], opts: { recheck?: boolean; rescanBooks?: boolean; rescanVocab?: boolean; rewriteSummary?: boolean; rematchOffers?: boolean } = {}) {
   const reports: PrepareReport[] = [];
   for (const id of ids) reports.push(await prepareStory(id, opts).catch((e) => ({ slug: id, quiz: "missing" as const, answersInSummary: null, languages: [], note: (e as Error).message.slice(0, 200) })));
   console.log("[prepare]", JSON.stringify(reports));
