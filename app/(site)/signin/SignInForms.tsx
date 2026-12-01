@@ -5,7 +5,7 @@ import { emailAuth, phoneAuth } from "@/app/actions/auth";
 import { BotTrap } from "@/components/BotTrap";
 import { GoogleG } from "@/components/GoogleG";
 
-export function SignInForms({ next, googleEnabled }: { next: string; googleEnabled: boolean }) {
+export function SignInForms({ next, googleEnabled, phoneEnabled }: { next: string; googleEnabled: boolean; phoneEnabled: boolean }) {
   const t = useT();
   const [tab, setTab] = useState<"email" | "phone">("email");
   const [emailState, emailAction, emailPending] = useActionState(emailAuth, null);
@@ -25,6 +25,7 @@ export function SignInForms({ next, googleEnabled }: { next: string; googleEnabl
 
       <div className="flex items-center gap-3 font-mono text-[11px] uppercase tracking-widest text-ink/40"><span className="h-px flex-1 bg-ink/20" />{t("or")}<span className="h-px flex-1 bg-ink/20" /></div>
 
+      {phoneEnabled && (
       <div className="grid grid-cols-2 border-b-2 border-ink">
         {(["email", "phone"] as const).map((k) => (
           <button key={k} type="button" onClick={() => setTab(k)} className={`py-2 font-mono text-xs uppercase tracking-widest ${tab === k ? "bg-ink text-white" : "hover:bg-ink/5"}`}>
@@ -32,8 +33,9 @@ export function SignInForms({ next, googleEnabled }: { next: string; googleEnabl
           </button>
         ))}
       </div>
+      )}
 
-      {tab === "email" ? (
+      {tab === "email" || !phoneEnabled ? (
         <form action={emailAction} className="relative space-y-3">
           <input type="hidden" name="next" value={next} />
           <BotTrap />

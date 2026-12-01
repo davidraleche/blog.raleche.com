@@ -22,6 +22,9 @@ export async function issueCode(key: string) {
   return code;
 }
 
+/** True once Twilio is set up; until then the phone sign-in option is hidden. */
+export const smsEnabled = () => !!(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM_NUMBER);
+
 export async function sendOtp(phone: string) {
   const code = await issueCode(phone);
 

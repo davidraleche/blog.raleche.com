@@ -3,6 +3,7 @@ import { getI18n } from "@/lib/i18n/server";
 import type { Messages } from "@/lib/i18n/messages";
 import { getUser, safeNext } from "@/lib/auth";
 import { SignInForms } from "./SignInForms";
+import { smsEnabled } from "@/lib/sms";
 import { NewsletterForm } from "@/components/NewsletterForm";
 
 export const metadata = { title: "Sign in", robots: { index: false, follow: true }, alternates: { canonical: "/signin" } };
@@ -28,7 +29,7 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
       </div>
       <div className="md:col-start-2 md:row-span-2 md:row-start-1">
         {error && ERRORS[error] && <p className="mb-4 border-l-4 border-accent bg-accent/5 px-4 py-3 text-sm">{t(ERRORS[error])}</p>}
-        <SignInForms next={dest} googleEnabled={!!process.env.GOOGLE_CLIENT_ID} />
+        <SignInForms next={dest} googleEnabled={!!process.env.GOOGLE_CLIENT_ID} phoneEnabled={smsEnabled() || process.env.NODE_ENV !== "production"} />
         {/* Not ready for an account: the free newsletter instead, so the visit isn't lost. */}
         <div className="mt-10 border-t-2 border-ink pt-6">
           <p className="font-display text-2xl font-extrabold uppercase">{t("wheelNewsletterTitle")}</p>

@@ -4,7 +4,7 @@ import { getI18n } from "@/lib/i18n/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { createSession, destroySession, hashPassword, verifyPassword, upsertUser, safeNext } from "@/lib/auth";
-import { normalizePhone, sendOtp, verifyOtp } from "@/lib/sms";
+import { normalizePhone, sendOtp, smsEnabled, verifyOtp } from "@/lib/sms";
 import { checkSignupBot } from "@/lib/bot-guard";
 
 export type AuthState = { error?: string; step?: "code"; phone?: string; devHint?: string } | null;
@@ -44,6 +44,8 @@ export async function phoneAuth(_: AuthState, form: FormData): Promise<AuthState
   const code = String(form.get("code") ?? "").trim();
 
   if (!code) {
+    // In production without Twilio no text can be sent, so refuse instead of waiting for a code that never comes.
+    if (!smsEnabled() && process.env.NODE_ENV === "production") return { error: "Phone sign-in isn't available yet. Use Google or email." };
     try {
       const r = await sendOtp(phone);
       return { step: "code", phone, devHint: r.dev ? t("smsDevHint") : undefined };
