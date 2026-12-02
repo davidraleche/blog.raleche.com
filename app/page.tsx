@@ -17,12 +17,13 @@ const published = () => ({ status: "published", publishedAt: { lte: new Date() }
 
 /** The homepage: a full-screen splash (today's stories live at /today): a big grainy RALECHE that comes into focus, leaders and words drifting around it, then a few big lines as you scroll, ending on the free briefing. */
 export default async function Welcome() {
-  const [user, speakers, words, storyCount, wordCount] = await Promise.all([
+  const [user, speakers, words, storyCount, wordCount, latest] = await Promise.all([
     getUser(),
     db.post.groupBy({ by: ["speaker"], where: { ...published(), speaker: { not: null } }, _count: true }),
     db.vocabTerm.findMany({ where: { post: published() }, select: { term: true }, orderBy: { post: { publishedAt: "desc" } }, take: 60 }),
     db.post.count({ where: published() }),
     db.vocabTerm.count({ where: { post: published() } }),
+    db.post.findFirst({ where: published(), orderBy: { publishedAt: "desc" }, select: { slug: true, title: true, speaker: true } }),
   ]);
   const leaders = (speakers as { speaker: string | null; _count: number }[])
     .filter((r) => r.speaker)
@@ -39,6 +40,7 @@ export default async function Welcome() {
       words={terms}
       stats={{ stories: storyCount, leaders: speakers.length, words: wordCount }}
       googleEnabled={!!process.env.GOOGLE_CLIENT_ID}
+      latest={latest ? { href: `/story/${latest.slug}`, title: latest.title, speaker: latest.speaker } : null}
     />
     <VisitBeacon />
     </>
