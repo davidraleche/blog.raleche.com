@@ -117,6 +117,10 @@ export function Splash({ signedIn, leaders, words, stats, googleEnabled, latest 
                 <span aria-hidden className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-75" /><span className="relative inline-flex h-2 w-2 rounded-full bg-accent" /></span>
                 Today
               </Link>
+              <Link href="/explore" className="inline-flex items-center gap-2 rounded-full border-2 border-ink px-5 py-2.5 text-[15px] font-semibold transition hover:-translate-y-0.5 hover:bg-ink hover:text-white">
+                <svg aria-hidden viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="m15.5 8.5-2 5-5 2 2-5z" /></svg>
+                Explore
+              </Link>
             </div>
             {googleEnabled && !signedIn && (
               <p className="mt-3 flex items-center gap-2 text-sm text-ink/70">or {google("/today", "!px-3.5 !py-1.5 !text-[13px]")}</p>
