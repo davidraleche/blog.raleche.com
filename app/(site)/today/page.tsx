@@ -13,7 +13,7 @@ import { personSlug } from "@/lib/people";
 import { QuizTeaser, QuoteGuess } from "@/components/HomeTeasers";
 import { GoogleG } from "@/components/GoogleG";
 
-export const metadata = { alternates: { canonical: "/" }, openGraph: { url: "/" } };
+export const metadata = { title: "Today", alternates: { canonical: "/today" }, openGraph: { url: "/today" } };
 
 // A function, so "now" is the time of each request (a constant froze it at server start and hid stories published since).
 const published = () => ({ status: "published", publishedAt: { lte: new Date() } });
@@ -96,7 +96,7 @@ export default async function Home() {
           {!user && (
             <p className="mt-3 flex flex-wrap items-center gap-2 font-mono text-[11px] uppercase tracking-widest text-ink/60">
               {t("heroOr")}
-              <a href="/api/auth/google?next=/" className="inline-flex items-center gap-2 rounded-full border-2 border-ink bg-white px-3 py-1 font-bold normal-case tracking-normal text-ink hover:bg-ink/5">
+              <a href="/api/auth/google?next=/today" className="inline-flex items-center gap-2 rounded-full border-2 border-ink bg-white px-3 py-1 font-bold normal-case tracking-normal text-ink hover:bg-ink/5">
                 <GoogleG className="h-3.5 w-3.5" />
                 {t("heroGoogle")}
               </a>
@@ -169,7 +169,7 @@ export default async function Home() {
             </ul>
           </div>
           <div className="flex flex-col gap-2">
-            <a href="/api/auth/google?next=/" className="flex items-center justify-center gap-3 border-2 border-ink bg-white font-sans font-semibold text-ink transition hover:bg-ink/5 py-2.5"><GoogleG />{t("heroGoogle")}</a>
+            <a href="/api/auth/google?next=/today" className="flex items-center justify-center gap-3 border-2 border-ink bg-white font-sans font-semibold text-ink transition hover:bg-ink/5 py-2.5"><GoogleG />{t("heroGoogle")}</a>
             <Link href="/signin" className="btn border-2 border-ink bg-white text-center hover:bg-ink hover:text-white">{t("joinFree")}</Link>
           </div>
         </section>
