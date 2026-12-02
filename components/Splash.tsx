@@ -20,9 +20,8 @@ const rand = (n: number) => { const s = Math.sin(n * 9301 + 49297) * 233280; ret
 const r2 = (v: number) => v.toFixed(2);
 const initials = (n: string) => n.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
 
-export function Splash({ signedIn, leaders, words, stats, googleEnabled, latest }: {
+export function Splash({ signedIn, leaders, words, stats, googleEnabled }: {
   signedIn: boolean; leaders: { name: string; href: string }[]; words: string[];
-  latest: { href: string; title: string; speaker: string | null } | null;
   stats: { stories: number; leaders: number; words: number }; googleEnabled: boolean;
 }) {
   const root = useRef<HTMLDivElement>(null);
@@ -113,10 +112,6 @@ export function Splash({ signedIn, leaders, words, stats, googleEnabled, latest 
             <p className="font-sans text-2xl font-medium leading-snug sm:text-[28px]">Learn from the people building tomorrow&apos;s tech.</p>
             <div className="mt-6 flex flex-wrap gap-3">
               <a href="#briefing" className="rounded-full bg-ink px-5 py-2.5 text-[15px] font-semibold text-white transition hover:-translate-y-0.5 hover:bg-accent">Get the free briefing</a>
-              <Link href="/today" className="inline-flex items-center gap-2 rounded-full border-2 border-ink px-5 py-2.5 text-[15px] font-semibold transition hover:-translate-y-0.5 hover:bg-ink hover:text-white">
-                <span aria-hidden className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-75" /><span className="relative inline-flex h-2 w-2 rounded-full bg-accent" /></span>
-                Today
-              </Link>
               <Link href="/explore" className="inline-flex items-center gap-2 rounded-full border-2 border-ink px-5 py-2.5 text-[15px] font-semibold transition hover:-translate-y-0.5 hover:bg-ink hover:text-white">
                 <svg aria-hidden viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="m15.5 8.5-2 5-5 2 2-5z" /></svg>
                 Explore
@@ -124,13 +119,6 @@ export function Splash({ signedIn, leaders, words, stats, googleEnabled, latest 
             </div>
             {googleEnabled && !signedIn && (
               <p className="mt-3 flex items-center gap-2 text-sm text-ink/70">or {google("/today", "!px-3.5 !py-1.5 !text-[13px]")}</p>
-            )}
-            {/* The newest story, one tap away. */}
-            {latest && (
-              <Link href={latest.href} className="group mt-6 block max-w-md border-l-4 border-ink bg-white py-2 pl-3 pr-2 shadow-[4px_4px_0_#111] transition hover:-translate-y-0.5">
-                <span className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-accent">Latest story{latest.speaker ? ` · ${latest.speaker}` : ""}</span>
-                <span className="mt-0.5 line-clamp-2 block font-serif text-[17px] leading-snug group-hover:underline">{latest.title} →</span>
-              </Link>
             )}
           </div>
         </div>
