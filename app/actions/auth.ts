@@ -37,7 +37,11 @@ export async function emailAuth(_: AuthState, form: FormData): Promise<AuthState
   redirect(safeNext(String(form.get("next") ?? "")));
 }
 
+/** Phone sign-in is switched off; set to true (and show the tab in SignInForms) to bring it back. */
+const PHONE_SIGNIN = false;
+
 export async function phoneAuth(_: AuthState, form: FormData): Promise<AuthState> {
+  if (!PHONE_SIGNIN) return { error: "Phone sign-in is turned off. Use Google or email." };
   const { t } = await getI18n();
   const phone = normalizePhone(String(form.get("phone") ?? ""));
   if (!phone) return { error: t("invalidPhone") };
