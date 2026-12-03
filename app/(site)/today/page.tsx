@@ -12,6 +12,7 @@ import { translateMany } from "@/lib/translate";
 import { personSlug } from "@/lib/people";
 import { QuizTeaser, QuoteGuess } from "@/components/HomeTeasers";
 import { GoogleG } from "@/components/GoogleG";
+import { BriefingCard } from "@/components/BriefingCard";
 
 export const metadata = { title: "Today", alternates: { canonical: "/today" }, openGraph: { url: "/today" } };
 
@@ -72,7 +73,7 @@ export default async function Home() {
   return (
     <div className="mx-auto max-w-7xl px-4">
       {/* Hero: the mission, then the free briefing and a free account, with today's lead story beside it. */}
-      <section className="grid items-center gap-10 border-b-[3px] border-ink py-10 lg:grid-cols-[1.15fr_1fr] lg:py-14">
+      <section className="grid grid-cols-1 items-center gap-10 border-b-[3px] border-ink py-10 lg:grid-cols-[1.15fr_1fr] lg:py-14">
         <div>
           <p className="font-mono text-[11px] font-bold uppercase tracking-[0.25em] text-accent">{t("heroKicker")}</p>
           {user ? (
@@ -88,10 +89,8 @@ export default async function Home() {
             </>
           )}
           {!subscribed && (
-            <div className="mt-6 max-w-xl">
-              <p className="mb-2 font-mono text-[11px] font-bold uppercase tracking-[0.2em]">{t("getTheBriefing")}</p>
-              <NewsletterForm source="home-hero" />
-            </div>
+            <BriefingCard story={hero ? { title: hero.title, dek: hero.dek } : null}
+              labels={{ kicker: t("getTheBriefing"), from: t("briefingFrom"), fine: t("briefingFine"), today: t("briefingToday") }} />
           )}
           {!user && (
             <p className="mt-3 flex flex-wrap items-center gap-2 font-mono text-[11px] uppercase tracking-widest text-ink/60">
@@ -194,7 +193,7 @@ export default async function Home() {
             <h2 className="hed mt-2 text-5xl">{t("getTheBriefing")}</h2>
             <p className="mt-3 font-serif text-lg text-white/70">{t("briefingText")}</p>
           </div>
-          <NewsletterForm dark source="home" />
+          <NewsletterForm dark pill source="home" />
         </div>
       </section>}
 

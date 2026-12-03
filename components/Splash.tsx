@@ -20,9 +20,11 @@ const rand = (n: number) => { const s = Math.sin(n * 9301 + 49297) * 233280; ret
 const r2 = (v: number) => v.toFixed(2);
 const initials = (n: string) => n.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
 
-export function Splash({ signedIn, leaders, words, stats, googleEnabled }: {
+export type LatestStory = { href: string; title: string; dek: string; speaker: string | null; cover: string | null };
+
+export function Splash({ signedIn, leaders, words, stats, googleEnabled, latest }: {
   signedIn: boolean; leaders: { name: string; href: string }[]; words: string[];
-  stats: { stories: number; leaders: number; words: number }; googleEnabled: boolean;
+  stats: { stories: number; leaders: number; words: number }; googleEnabled: boolean; latest: LatestStory[];
 }) {
   const root = useRef<HTMLDivElement>(null);
   const [focused, setFocused] = useState(false);
@@ -73,14 +75,10 @@ export function Splash({ signedIn, leaders, words, stats, googleEnabled }: {
       <header className="fixed inset-x-0 top-0 z-30 flex h-16 items-center justify-between px-4 sm:px-8">
         <Link href="/" aria-label="Home"><Logo size="sm" /></Link>
         <nav className="flex items-center gap-1 sm:gap-2">
-          <Link href="/explore" className="hidden rounded-full px-3 py-1.5 text-[15px] font-medium hover:bg-ink/10 sm:block">Explore</Link>
           {signedIn ? (
             <Link href="/today" className="rounded-full bg-ink px-4 py-2 text-[15px] font-semibold text-white hover:bg-accent">Read today</Link>
           ) : (
-            <>
-              <Link href="/signin" className="rounded-full px-3 py-1.5 text-[15px] font-medium hover:bg-ink/10">Sign in</Link>
-              <Link href="/signin" className="rounded-full bg-ink px-4 py-2 text-[15px] font-semibold text-white hover:bg-accent">Join free</Link>
-            </>
+            <Link href="/signin" className="rounded-full bg-ink px-4 py-2 text-[15px] font-semibold text-white hover:bg-accent">Join free</Link>
           )}
         </nav>
       </header>
@@ -111,7 +109,7 @@ export function Splash({ signedIn, leaders, words, stats, googleEnabled }: {
             <p className="font-sans text-2xl font-medium leading-snug sm:text-[28px]">Learn from the people building tomorrow&apos;s tech.</p>
             <div className="mt-6 flex flex-wrap gap-3">
               <a href="#briefing" className="rounded-full bg-ink px-5 py-2.5 text-[15px] font-semibold text-white transition hover:-translate-y-0.5 hover:bg-accent">Get the free briefing</a>
-              <Link href="/explore" className="inline-flex items-center gap-2 rounded-full border-2 border-ink px-5 py-2.5 text-[15px] font-semibold transition hover:-translate-y-0.5 hover:bg-ink hover:text-white">
+              <Link href="/today" className="inline-flex items-center gap-2 rounded-full border-2 border-ink px-5 py-2.5 text-[15px] font-semibold transition hover:-translate-y-0.5 hover:bg-ink hover:text-white">
                 <svg aria-hidden viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="m15.5 8.5-2 5-5 2 2-5z" /></svg>
                 Explore
               </Link>
@@ -163,7 +161,42 @@ export function Splash({ signedIn, leaders, words, stats, googleEnabled }: {
         </div>
       </section>
 
-      {/* 5 · Close, on ink */}
+      {/* 5 · The newest stories, and a big way into /today */}
+      {latest.length > 0 && (
+        <section id="latest" className="relative mx-auto max-w-6xl px-4 pb-24 pt-8 sm:px-8">
+          <div className="mb-8 flex items-end justify-between gap-4">
+            <h2 className="flex items-center gap-3 font-sans text-3xl font-semibold tracking-tight sm:text-5xl">
+              <span className="relative flex h-3 w-3"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-75" /><span className="relative inline-flex h-3 w-3 rounded-full bg-red-500" /></span>
+              Fresh stories
+            </h2>
+            <Link href="/today" className="hidden font-sans text-[15px] font-semibold hover:underline sm:block">See all →</Link>
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:gap-6 lg:grid-cols-4">
+            {latest.map((p) => (
+              <Link key={p.href} href={p.href} className="group flex flex-col overflow-hidden rounded-xl border-2 border-ink bg-white transition sm:rounded-2xl hover:-translate-y-1 hover:shadow-[6px_6px_0_0_#111]">
+                <div className="aspect-[1200/630] overflow-hidden bg-ink/10">
+                  {p.cover && <img src={p.cover} alt="" loading="lazy" width={1200} height={630} className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.04]" />}
+                </div>
+                <div className="flex flex-1 flex-col p-3 sm:p-4">
+                  {p.speaker && <p className="truncate font-mono text-[10px] uppercase tracking-widest text-ink/60 sm:text-[11px]">{p.speaker}</p>}
+                  <h3 className="mt-1 line-clamp-3 font-sans text-[15px] font-semibold sm:text-lg leading-snug group-hover:underline">{p.title}</h3>
+                  {p.dek && <p className="mt-2 line-clamp-2 hidden font-serif text-[15px] text-ink/70 sm:block">{p.dek}</p>}
+                </div>
+              </Link>
+            ))}
+          </div>
+          <div className="mt-12 flex flex-col items-center gap-3 text-center">
+            <Link href="/today" className="group inline-flex items-center gap-3 rounded-full bg-ink px-8 py-4 font-sans text-lg font-semibold text-white shadow-[5px_5px_0_0_#d97706] transition hover:-translate-y-0.5 hover:bg-accent sm:text-xl">
+              <span className="relative flex h-2.5 w-2.5"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-75" /><span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-red-500" /></span>
+              Read today&apos;s stories
+              <span className="transition group-hover:translate-x-1">→</span>
+            </Link>
+            <p className="font-serif text-[15px] text-ink/70">New interviews, a daily quiz and the quote game. Free.</p>
+          </div>
+        </section>
+      )}
+
+      {/* 6 · Close, on ink */}
       <footer className="relative flex min-h-[60svh] flex-col bg-[#111] items-center justify-center gap-8 px-4 text-center text-white">
         <p className="font-sans text-2xl font-medium sm:text-3xl">The people, the ideas and the words, all in one place.</p>
         <div className="flex flex-wrap justify-center gap-5 font-mono text-[11px] uppercase tracking-widest text-white/60">
