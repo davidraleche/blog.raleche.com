@@ -50,12 +50,15 @@ export async function phoneAuth(_: AuthState, form: FormData): Promise<AuthState
       const r = await sendOtp(phone);
       return { step: "code", phone, devHint: r.dev ? t("smsDevHint") : undefined };
     } catch (e) {
+      console.error(`[phone-auth] could not send code: ${(e as Error).message}`);
       return { error: (e as Error).message };
     }
   }
-  if (!(await verifyOtp(phone, code))) return { step: "code", phone, error: t("codeWrong") };
+  if (!(await verifyOtp(phone, code))) { console.warn(`[phone-auth] wrong or expired code for ${phone.slice(0, 5)}***`); return { step: "code", phone, error: t("codeWrong") }; }
+  console.log(`[phone-auth] code accepted for ${phone.slice(0, 5)}***`);
   const user = await upsertUser({ phone });
   await createSession(user.id);
+  console.log(`[phone-auth] session created for user ${user.id}`);
   redirect(safeNext(String(form.get("next") ?? "")));
 }
 
