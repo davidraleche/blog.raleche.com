@@ -94,7 +94,7 @@ export function Splash({ signedIn, leaders, words, stats, googleEnabled, latest 
           // Words drift at random above; leaders sit in two staggered rows below (four on phones), so full names never pile up.
           const k = chips.slice(0, i).filter((o) => o.kind === "leader").length, nL = chips.filter((o) => o.kind === "leader").length;
           const cols = Math.max(1, Math.ceil(nL / 2)), row = k % 2, col = k >> 1;
-          const x = c.kind === "leader" ? 2 + col * (88 / cols) + row * (44 / cols) : 3 + rand(i + 1) * 88;
+          const x = c.kind === "leader" ? 2 + col * (74 / cols) + row * (37 / cols) : 3 + rand(i + 1) * 88;
           const y = c.kind === "leader" ? (row ? 91 : 84) : 10 + rand(i + 41) * 20;
           const pos = c.kind === "leader"
             ? { "--x": `${r2(x)}%`, "--y": `${y}%`, "--xm": k % 2 ? "50%" : "4%", "--ym": k < 2 ? "78%" : "87%" }

@@ -440,10 +440,12 @@ model VisitorIntro {
   ip        String?
   country   String? // two-letter code, from the IP
   userAgent String   @default("")
+  userId    String? // the account they later signed up or signed in with (set at sign-in)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([createdAt])
+  @@index([userId])
 }
 
 /// An in-depth memo (PDF) sold for tokens. The file is stored in the database so only buyers can fetch it.

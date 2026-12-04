@@ -43,6 +43,24 @@ export async function createSession(userId: string) {
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 864e5);
   await db.session.create({ data: { id: sha256(token), userId, expiresAt } });
   await writeCookie(token, (await readCookie()).lang, expiresAt);
+  await linkIntroName(userId);
+}
+
+/**
+ * The name this browser typed into the homepage guide (found by the "vid" visitor cookie) is tied to the account at sign-up and sign-in.
+ * The typed name is kept as it was; it also becomes the account's name when the account has none (email sign-ups), never replacing one.
+ */
+async function linkIntroName(userId: string) {
+  try {
+    const vid = (await cookies()).get("vid")?.value;
+    if (!vid) return;
+    const intro = await db.visitorIntro.findUnique({ where: { visitorId: vid }, select: { name: true, userId: true } });
+    if (!intro) return;
+    if (intro.userId !== userId) await db.visitorIntro.update({ where: { visitorId: vid }, data: { userId } });
+    await db.user.updateMany({ where: { id: userId, OR: [{ name: null }, { name: "" }] }, data: { name: intro.name } });
+  } catch (e) {
+    console.error(`[intro] could not link the guide name to the account: ${(e as Error).message}`); // never blocks a sign-in
+  }
 }
 
 export async function destroySession() {

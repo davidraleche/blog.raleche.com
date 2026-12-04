@@ -18,6 +18,14 @@ function cleanName(v: unknown): string | null {
  * The homepage welcome guide: saves the name a visitor types (with their IP and country), then what they're looking for.
  * Body: { name } on the first step, { interest } on the second. One row per visitor cookie (answering again updates it).
  */
+/** The name this visitor already gave (by their visitor cookie), so the guide can greet them instead of asking again. */
+export async function GET() {
+  const vid = (await cookies()).get(VISITOR)?.value;
+  if (!vid) return Response.json({ name: null });
+  const row = await db.visitorIntro.findUnique({ where: { visitorId: vid }, select: { name: true } });
+  return Response.json({ name: row?.name ?? null }, { headers: { "cache-control": "private, no-store" } });
+}
+
 export async function POST(req: Request) {
   const body = (await req.json().catch(() => null)) as { name?: unknown; interest?: unknown } | null;
   const h = await headers();

@@ -23,7 +23,7 @@ export function MobileTabBar({ home, explore, search, you, youHref }: { home: st
         <ul className="grid grid-cols-4">
           {tabs.map((t) => (
             <li key={t.key}>
-              <Link href={t.href} aria-current={t.on ? "page" : undefined}
+              <Link href={t.href} data-intro={t.key === "explore" ? "" : undefined} aria-current={t.on ? "page" : undefined}
                 onClick={(e) => { if (t.key === "search" && path !== "/search") { e.preventDefault(); window.dispatchEvent(new Event("open-search")); } }}
                 className={`flex flex-col items-center gap-0.5 py-2 font-mono text-[10px] font-bold uppercase tracking-widest ${t.on ? (t.key === "explore" ? "text-accent" : "text-ink") : "text-ink/50"}`}>
                 <span className={`flex h-7 w-12 items-center justify-center rounded-full ${t.on ? "bg-terminal-amber/40" : t.key === "explore" ? "bg-terminal-amber" : ""}`}>
