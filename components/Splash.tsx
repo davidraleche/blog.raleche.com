@@ -18,12 +18,11 @@ const mix = (p: number) => {
 // A small fixed pseudo-random sequence, so server and browser place the chips the same way.
 const rand = (n: number) => { const s = Math.sin(n * 9301 + 49297) * 233280; return Math.round((s - Math.floor(s)) * 1000) / 1000; };
 const r2 = (v: number) => v.toFixed(2);
-const initials = (n: string) => n.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
 
 export type LatestStory = { href: string; title: string; dek: string; speaker: string | null; cover: string | null };
 
 export function Splash({ signedIn, leaders, words, stats, googleEnabled, latest }: {
-  signedIn: boolean; leaders: { name: string; href: string }[]; words: string[];
+  signedIn: boolean; leaders: { name: string; href: string }[]; words: { label: string; href: string }[];
   stats: { stories: number; leaders: number; words: number }; googleEnabled: boolean; latest: LatestStory[];
 }) {
   const root = useRef<HTMLDivElement>(null);
@@ -44,7 +43,7 @@ export function Splash({ signedIn, leaders, words, stats, googleEnabled, latest 
     const out: Chip[] = [];
     for (let i = 0; i < Math.max(leaders.length, words.length); i++) {
       if (leaders[i]) out.push({ label: leaders[i].name, href: leaders[i].href, kind: "leader" });
-      if (words[i]) out.push({ label: words[i], kind: "word" });
+      if (words[i]) out.push({ label: words[i].label, href: words[i].href, kind: "word" });
     }
     return out.slice(0, 24);
   }, [leaders, words]);
@@ -64,6 +63,11 @@ export function Splash({ signedIn, leaders, words, stats, googleEnabled, latest 
         @keyframes splash-in{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
         @keyframes splash-caret{50%{opacity:0}}
         .splash-chip{animation:splash-drift var(--t) ease-in-out infinite}
+        /* Hover: grow (the "scale" property, so it works alongside the drift's transform), pause, lift. */
+        a.splash-chip{cursor:pointer;transition:scale .2s cubic-bezier(.2,.7,.2,1),background-color .2s,box-shadow .2s,color .2s}
+        a.splash-chip:hover,a.splash-chip:focus-visible{scale:1.3;z-index:20;animation-play-state:paused;background:#fff;color:#111;box-shadow:4px 4px 0 #111;outline:none}
+        .splash-leader{left:var(--x);top:var(--y)}
+        @media (max-width:639px){.splash-leader{left:var(--xm);top:var(--ym)}.splash-leader[data-m="0"]{display:none}}
         .splash-word{transition:letter-spacing 1.4s cubic-bezier(.2,.7,.2,1)}
         .splash-rise{animation:splash-in .9s cubic-bezier(.2,.7,.2,1) both}
         .splash-caret{animation:splash-caret 1s steps(1) infinite}
@@ -87,29 +91,42 @@ export function Splash({ signedIn, leaders, words, stats, googleEnabled, latest 
       <section className="relative flex min-h-[100svh] items-center overflow-hidden px-4 pt-16 sm:px-8">
         {chips.map((c, i) => {
           // Keep the middle band clear for the wordmark and the buttons: chips drift above and below it.
-          const x = 3 + rand(i + 1) * 88, y = i % 2 ? 10 + rand(i + 41) * 20 : 80 + rand(i + 41) * 12;
-          const style = { left: `${r2(x)}%`, top: `${r2(y)}%`, "--r": `${r2((rand(i + 7) - 0.5) * 24)}deg`, "--dx": `${r2((rand(i + 3) - 0.5) * 60)}px`, "--dy": `${r2((rand(i + 5) - 0.5) * 50)}px`, "--t": `${r2(9 + rand(i + 9) * 9)}s`, animationDelay: `-${r2(rand(i + 11) * 9)}s` } as React.CSSProperties;
+          // Words drift at random above; leaders sit in two staggered rows below (four on phones), so full names never pile up.
+          const k = chips.slice(0, i).filter((o) => o.kind === "leader").length, nL = chips.filter((o) => o.kind === "leader").length;
+          const cols = Math.max(1, Math.ceil(nL / 2)), row = k % 2, col = k >> 1;
+          const x = c.kind === "leader" ? 2 + col * (88 / cols) + row * (44 / cols) : 3 + rand(i + 1) * 88;
+          const y = c.kind === "leader" ? (row ? 91 : 84) : 10 + rand(i + 41) * 20;
+          const pos = c.kind === "leader"
+            ? { "--x": `${r2(x)}%`, "--y": `${y}%`, "--xm": k % 2 ? "50%" : "4%", "--ym": k < 2 ? "78%" : "87%" }
+            : { left: `${r2(x)}%`, top: `${r2(y)}%` };
+          const style = { ...pos, "--r": `${r2((rand(i + 7) - 0.5) * (c.kind === "leader" ? 6 : 24))}deg`, "--dx": `${r2((rand(i + 3) - 0.5) * (c.kind === "leader" ? 14 : 60))}px`, "--dy": `${r2((rand(i + 5) - 0.5) * (c.kind === "leader" ? 10 : 50))}px`, "--t": `${r2(9 + rand(i + 9) * 9)}s`, animationDelay: `-${r2(rand(i + 11) * 9)}s` } as unknown as React.CSSProperties;
           const cls = "splash-chip absolute z-0 select-none whitespace-nowrap";
           return c.kind === "leader" ? (
-            <Link key={i} href={c.href!} title={c.label} style={style}
-              className={`${cls} flex h-10 w-10 items-center justify-center rounded-full border-2 border-white/80 bg-white/35 font-mono text-[11px] font-bold text-ink/70 backdrop-blur-sm transition hover:z-10 hover:scale-125 hover:bg-white hover:text-ink`}>
-              {initials(c.label)}
+            <Link key={i} href={c.href!} title={c.label} style={style} data-m={k < 4 ? "1" : "0"}
+              className={`${cls} splash-leader flex items-center rounded-full border-2 border-white/80 bg-white/40 px-3 py-1 font-sans text-[13px] font-semibold text-ink/80 backdrop-blur-sm`}>
+              {c.label}
             </Link>
           ) : (
-            <span key={i} aria-hidden style={style} className={`${cls} rounded-full bg-white/30 px-2.5 py-1 font-serif text-[13px] italic text-ink/60`}>{c.label}</span>
+            <Link key={i} href={c.href!} title={`What does “${c.label}” mean?`} style={style}
+              className={`${cls} rounded-full bg-white/30 px-2.5 py-1 font-serif text-[13px] italic text-ink/70`}>{c.label}</Link>
           );
         })}
 
         <div className="relative z-10 mx-auto grid w-full max-w-7xl items-center gap-8 lg:grid-cols-[1.35fr_1fr] max-lg:justify-items-start">
-          <h1 className="splash-word select-none font-display font-extrabold uppercase leading-[0.8] text-ink"
-            style={{ fontSize: "clamp(4.5rem, 24vw, 17rem)", letterSpacing: focused ? "-0.02em" : "0.06em" } as React.CSSProperties}>
-            Raleche
-          </h1>
+          <div>
+            <p className="splash-rise mb-4 inline-flex items-center gap-2 rounded-full border-2 border-ink bg-white/60 px-3 py-1 font-mono text-[11px] font-bold uppercase tracking-[0.2em]" style={{ animationDelay: ".2s" }}>
+              <span className="h-2 w-2 animate-pulse rounded-full bg-red-500" />The tech-leader news digest
+            </p>
+            <h1 className="splash-word select-none font-display font-extrabold uppercase leading-[0.86] text-ink"
+              style={{ fontSize: "clamp(3.6rem, 11.5vw, 10rem)", letterSpacing: focused ? "-0.015em" : "0.05em" } as React.CSSProperties}>
+              Don&apos;t get<br />left{" "}
+              <span className="inline-block -rotate-2 bg-ink px-[0.12em] text-terminal-amber">behind.</span>
+            </h1>
+          </div>
           <div className="splash-rise max-w-md" style={{ animationDelay: ".5s" }}>
-            <p className="font-sans text-2xl font-medium leading-snug sm:text-[28px]">Learn from the people building tomorrow&apos;s tech.</p>
+            <p className="font-sans text-2xl font-medium leading-snug sm:text-[28px]">Every big interview with tech leaders, collected and summed up so you can read it in five minutes.</p>
             <div className="mt-6 flex flex-wrap gap-3">
-              <a href="#briefing" className="rounded-full bg-ink px-5 py-2.5 text-[15px] font-semibold text-white transition hover:-translate-y-0.5 hover:bg-accent">Get the free briefing</a>
-              <Link href="/today" className="inline-flex items-center gap-2 rounded-full border-2 border-ink px-5 py-2.5 text-[15px] font-semibold transition hover:-translate-y-0.5 hover:bg-ink hover:text-white">
+              <Link href="/today" data-intro className="inline-flex items-center gap-2 rounded-full bg-ink px-6 py-3 text-base font-semibold text-white shadow-[4px_4px_0_#fff] transition hover:-translate-y-0.5 hover:bg-accent">
                 <svg aria-hidden viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="m15.5 8.5-2 5-5 2 2-5z" /></svg>
                 Explore
               </Link>

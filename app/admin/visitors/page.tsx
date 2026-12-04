@@ -138,6 +138,8 @@ export default async function Visitors({ searchParams }: { searchParams: Promise
   const byVisitor = new Map<string, PV[]>();
   for (const v of views) byVisitor.set(v.visitorId, [...(byVisitor.get(v.visitorId) ?? []), v]);
   const everVisits = await db.pageView.groupBy({ by: ["visitorId"], where: { visitorId: { in: [...byVisitor.keys()] }, landing: true }, _count: true, _min: { createdAt: true } });
+  // Names visitors typed into the homepage welcome guide.
+  const intros = new Map((await db.visitorIntro.findMany({ where: { visitorId: { in: [...byVisitor.keys()] } }, select: { visitorId: true, name: true } })).map((i) => [i.visitorId, i.name]));
   const visitorRows = [...byVisitor.entries()].map(([vid, vs]) => {
     const ev = evBy.get(vid) ?? [];
     const ever = everVisits.find((x) => x.visitorId === vid);
@@ -232,7 +234,7 @@ export default async function Visitors({ searchParams }: { searchParams: Promise
             {visitorRows.length === 0 && <tr><td colSpan={12} className="text-terminal-dim">No visitors yet.</td></tr>}
             {visitorRows.map((r) => (
               <tr key={r.vid}>
-                <td className="whitespace-nowrap"><Link href={`/admin/visitors?visitor=${encodeURIComponent(r.vid)}&days=${days}`} className="text-slate-100 hover:text-terminal-amber">{r.name}</Link>{r.member && <span className="ml-2 text-terminal-amber">{r.member.name || r.member.email || r.member.phone}</span>}</td>
+                <td className="whitespace-nowrap"><Link href={`/admin/visitors?visitor=${encodeURIComponent(r.vid)}&days=${days}`} className="text-slate-100 hover:text-terminal-amber">{r.name}</Link>{intros.get(r.vid) && <span className="ml-2 text-terminal-up">“{intros.get(r.vid)}”</span>}{r.member && <span className="ml-2 text-terminal-amber">{r.member.name || r.member.email || r.member.phone}</span>}</td>
                 <td className="whitespace-nowrap">{countryLabel(r.country)}</td>
                 <td className={`whitespace-nowrap ${SOCIAL_SOURCES.includes(r.came) ? "text-terminal-amber" : "text-terminal-dim"}`}>{r.came}</td>
                 <td className="text-right">{r.visits}{r.visits > 1 && <span className="text-terminal-up"> ↺</span>}</td><td className="text-right">{r.pages}</td><td className="text-right">{r.clicks}</td><td className="text-right">{r.spins}</td>

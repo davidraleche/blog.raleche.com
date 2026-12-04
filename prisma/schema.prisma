@@ -431,6 +431,21 @@ model VisitorEvent {
   @@index([kind, createdAt])
 }
 
+/// A homepage visitor who told the welcome guide their name (and what they're looking for). One row per visitor cookie.
+model VisitorIntro {
+  id        String   @id @default(cuid())
+  visitorId String   @unique // the "vid" cookie (same as PageView.visitorId)
+  name      String
+  interest  String? // what they picked: ai, leaders, money, books, words, today
+  ip        String?
+  country   String? // two-letter code, from the IP
+  userAgent String   @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([createdAt])
+}
+
 /// An in-depth memo (PDF) sold for tokens. The file is stored in the database so only buyers can fetch it.
 model Memo {
   id          String         @id @default(cuid())

@@ -9,6 +9,7 @@ const ITEMS = [
   ["/admin/members", "Members", "F4"],
   ["/admin/activity", "Activity", "A"],
   ["/admin/visitors", "Visitors", "V"],
+  ["/admin/names", "Names", "N"],
   ["/admin/insights", "Insights", "I"],
   ["/admin/tokens", "Tokens", "T"],
   ["/admin/comments", "Comments", "C"],
